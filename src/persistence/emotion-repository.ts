@@ -7,9 +7,11 @@ import {
   parseUpdateEmotion,
 } from "../domain/emotion.js";
 
+/** Raised when a write violates a repository uniqueness constraint. */
 export class ConflictError extends Error {
   readonly code = "CONFLICT";
 }
+/** Raised when an emotion identifier does not exist. */
 export class NotFoundError extends Error {
   readonly code = "NOT_FOUND";
 }
@@ -36,6 +38,14 @@ const fromRow = (row: EmotionRow): Emotion => ({
   updatedAt: row.updated_at,
 });
 
+/**
+ * Persists emotions in a SQLite database at `path`.
+ *
+ * Call {@link close} when the repository is no longer needed. Archived records
+ * are excluded from {@link list} unless explicitly requested, but their names
+ * remain reserved. Writes may throw {@link ConflictError}; identifier lookups
+ * and mutations may throw {@link NotFoundError}.
+ */
 export class EmotionRepository {
   readonly #db: DatabaseSync;
   constructor(
@@ -48,9 +58,11 @@ export class EmotionRepository {
       "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS emotions (id TEXT PRIMARY KEY, name TEXT NOT NULL, canonical_name TEXT NOT NULL UNIQUE, description TEXT, color TEXT, icon TEXT, aliases_json TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;",
     );
   }
+  /** Closes the underlying SQLite connection. */
   close(): void {
     this.#db.close();
   }
+  /** Validates and persists a new active emotion. */
   create(value: unknown): Emotion {
     const input = parseCreateEmotion(value);
     const now = this.clock().toISOString();
@@ -80,6 +92,7 @@ export class EmotionRepository {
     }
     return emotion;
   }
+  /** Returns an emotion by identifier, including archived emotions. */
   get(id: string): Emotion {
     const row = this.#db
       .prepare("SELECT * FROM emotions WHERE id=?")
@@ -87,6 +100,7 @@ export class EmotionRepository {
     if (!row) throw new NotFoundError("Emotion not found.");
     return fromRow(row);
   }
+  /** Lists emotions deterministically, excluding archived records by default. */
   list(includeArchived = false): readonly Emotion[] {
     const rows = this.#db
       .prepare(
@@ -95,6 +109,7 @@ export class EmotionRepository {
       .all() as unknown as EmotionRow[];
     return rows.map(fromRow);
   }
+  /** Validates and applies a partial update to an existing emotion. */
   update(id: string, value: unknown): Emotion {
     const current = this.get(id);
     const patch = parseUpdateEmotion(value);
@@ -124,6 +139,7 @@ export class EmotionRepository {
     }
     return updated;
   }
+  /** Soft-deletes an emotion while retaining its name reservation. */
   archive(id: string): Emotion {
     return this.update(id, { active: false });
   }
