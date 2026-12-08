@@ -125,9 +125,10 @@ function registerEmotionRoutes(
           "idempotency_key",
         );
       }
-      const result = idempotencyKey
-        ? emotions.createIdempotent(request.body, idempotencyKey)
-        : { record: emotions.create(request.body), replayed: false };
+      const result =
+        idempotencyKey !== undefined
+          ? emotions.createIdempotent(request.body, idempotencyKey)
+          : { record: emotions.create(request.body), replayed: false };
       return reply.code(201).send({
         ok: true,
         data: { ...result.record, replayed: result.replayed },

@@ -206,6 +206,27 @@ describe("Mood Goblin HTTP security foundation", () => {
     expect(list.json().data.items).toHaveLength(1);
   });
 
+  it("rejects an explicitly empty idempotency key before creating", async () => {
+    const server = makeServerWithEmotions();
+    const response = await server.inject({
+      method: "POST",
+      url: "/api/emotions",
+      headers: {
+        "x-mood-goblin-client": "local",
+        "idempotency-key": "",
+      },
+      payload: { name: "Grounded" },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toMatchObject({
+      code: "CONFLICT",
+      field: null,
+    });
+    const list = await server.inject({ method: "GET", url: "/api/emotions" });
+    expect(list.json().data.items).toEqual([]);
+  });
+
   it("maps duplicate emotion names and missing emotion IDs to domain errors", async () => {
     const server = makeServerWithEmotions();
     const headers = { "x-mood-goblin-client": "local" };
