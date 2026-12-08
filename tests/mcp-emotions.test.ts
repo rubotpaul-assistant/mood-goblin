@@ -32,11 +32,15 @@ describe("emotion MCP tools", () => {
     ]);
     const created = await client.callTool({
       name: "mood_create_emotion",
-      arguments: { name: "Spacious", aliases: ["open"] },
+      arguments: {
+        name: "Spacious",
+        aliases: ["open"],
+        idempotency_key: "create-spacious-1",
+      },
     });
     expect(created.structuredContent).toMatchObject({
       ok: true,
-      data: { name: "Spacious", active: true },
+      data: { name: "Spacious", active: true, replayed: false },
     });
     const id = (created.structuredContent as { data: { id: string } }).data.id;
     const updated = await client.callTool({
@@ -80,11 +84,11 @@ describe("emotion MCP tools", () => {
 
     await client.callTool({
       name: "mood_create_emotion",
-      arguments: { name: "Calm" },
+      arguments: { name: "Calm", idempotency_key: "create-calm-1" },
     });
     const conflict = await client.callTool({
       name: "mood_create_emotion",
-      arguments: { name: " calm " },
+      arguments: { name: " calm ", idempotency_key: "create-calm-2" },
     });
     expect(conflict).toMatchObject({
       isError: true,
@@ -115,7 +119,11 @@ describe("emotion MCP tools", () => {
 
     const createResult = await client.callTool({
       name: "mood_create_emotion",
-      arguments: { name: "Spacious", colour: "blue" },
+      arguments: {
+        name: "Spacious",
+        colour: "blue",
+        idempotency_key: "create-spacious-1",
+      },
     });
     expect(createResult.isError).toBe(true);
     expect(repository.list()).toEqual([existing]);
@@ -126,6 +134,47 @@ describe("emotion MCP tools", () => {
     });
     expect(updateResult.isError).toBe(true);
     expect(repository.list()).toEqual([existing]);
+  });
+
+  it("replays creates by caller-provided idempotency key", async () => {
+    const repository = new EmotionRepository(":memory:");
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    const request = {
+      name: "mood_create_emotion",
+      arguments: { name: "Steady", idempotency_key: "create-steady-1" },
+    };
+    const first = await client.callTool(request);
+    const replay = await client.callTool(request);
+    expect(first.structuredContent).toMatchObject({
+      ok: true,
+      data: { name: "Steady", replayed: false },
+    });
+    expect(replay.structuredContent).toMatchObject({
+      ok: true,
+      data: { name: "Steady", replayed: true },
+    });
+    expect((replay.structuredContent as { data: { id: string } }).data.id).toBe(
+      (first.structuredContent as { data: { id: string } }).data.id,
+    );
+    expect(repository.list()).toHaveLength(1);
+
+    const conflict = await client.callTool({
+      name: "mood_create_emotion",
+      arguments: { name: "Different", idempotency_key: "create-steady-1" },
+    });
+    expect(conflict).toMatchObject({
+      isError: true,
+      structuredContent: { ok: false, error: { code: "CONFLICT" } },
+    });
   });
 
   it("paginates deterministically with opaque cursors", async () => {
