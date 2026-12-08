@@ -78,6 +78,22 @@ describe("emotion input validation", () => {
     );
   });
 
+  it.each([
+    { name: "Joy\0ful" },
+    { name: "Joyful", description: "bright\0quiet" },
+    { name: "Joyful", color: "blue\0green" },
+    { name: "Joyful", icon: "sun\0moon" },
+    { name: "Joyful", aliases: ["glad\0calm"] },
+  ])("rejects embedded NUL characters: %o", (input) => {
+    expect(() => parseCreateEmotion(input)).toThrow("NUL character");
+  });
+
+  it("rejects embedded NUL characters in patches", () => {
+    expect(() => parseUpdateEmotion({ description: "hello\0world" })).toThrow(
+      "NUL character",
+    );
+  });
+
   it("distinguishes omitted fields from explicit null in patches", () => {
     expect(parseUpdateEmotion({ description: null, active: false })).toEqual({
       description: null,
