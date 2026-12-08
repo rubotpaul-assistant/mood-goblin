@@ -65,7 +65,17 @@ function requiredName(value: unknown): string {
   if (typeof value !== "string" || value.trim().length === 0) {
     throw new ValidationError("Name must be a nonempty string.", "name");
   }
+  rejectNul(value, "name");
   return value.trim();
+}
+
+function rejectNul(value: string, field: string): void {
+  if (value.includes("\0")) {
+    throw new ValidationError(
+      `${field} must not contain a NUL character.`,
+      field,
+    );
+  }
 }
 
 function nullableString(value: unknown, field: string): string | null {
@@ -73,6 +83,7 @@ function nullableString(value: unknown, field: string): string | null {
   if (typeof value !== "string") {
     throw new ValidationError(`${field} must be a string or null.`, field);
   }
+  rejectNul(value, field);
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
 }
@@ -88,6 +99,7 @@ function aliases(value: unknown): readonly string[] {
     );
   }
   const normalized = value.map((alias) => alias.trim()).filter(Boolean);
+  value.forEach((alias) => rejectNul(alias, "aliases"));
   const keys = normalized.map(canonicalEmotionName);
   if (new Set(keys).size !== keys.length) {
     throw new ValidationError(
