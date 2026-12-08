@@ -1,0 +1,124 @@
+import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { CheckIn, CheckInSelection, parseCheckIn } from "../domain/check-in.js";
+import { NotFoundError } from "./emotion-repository.js";
+
+type CheckInRow = {
+  id: string;
+  occurred_at: string;
+  source: "spontaneous" | "reminder";
+  reminder_occurrence_id: string | null;
+  note: string | null;
+  context_tags_json: string;
+  created_at: string;
+  updated_at: string;
+};
+type SelectionRow = {
+  emotion_id: string;
+  emotion_name: string;
+  intensity: number | null;
+};
+
+/** Persists check-ins and their emotion snapshots atomically in SQLite. */
+export class CheckInRepository {
+  readonly #db: DatabaseSync;
+  constructor(
+    path: string,
+    private readonly clock = () => new Date(),
+    private readonly ids = () => randomUUID(),
+  ) {
+    this.#db = new DatabaseSync(path);
+    this.#db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS check_ins (id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('spontaneous','reminder')), reminder_occurrence_id TEXT, note TEXT, context_tags_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS check_in_selections (check_in_id TEXT NOT NULL REFERENCES check_ins(id) ON DELETE CASCADE, emotion_id TEXT NOT NULL REFERENCES emotions(id), emotion_name TEXT NOT NULL, intensity INTEGER CHECK(intensity BETWEEN 0 AND 4), PRIMARY KEY(check_in_id, emotion_id)) STRICT;",
+    );
+  }
+  /** Closes the underlying SQLite connection. */
+  close(): void {
+    this.#db.close();
+  }
+  /**
+   * Validates and atomically persists a check-in and immutable emotion-name
+   * snapshots. The emotion schema must already exist in the same database.
+   * Throws `ValidationError`, `NotFoundError`, or an archived-emotion error.
+   */
+  create(value: unknown): CheckIn {
+    const input = parseCheckIn(value);
+    const id = this.ids();
+    const now = this.clock().toISOString();
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const selections = input.selections.map((selection) => {
+        const emotion = this.#db
+          .prepare("SELECT name, active FROM emotions WHERE id=?")
+          .get(selection.emotionId) as
+          { name: string; active: number } | undefined;
+        if (!emotion) throw new NotFoundError("Emotion not found.");
+        if (emotion.active !== 1)
+          throw new Error("Archived emotions cannot be selected.");
+        return { ...selection, emotionName: emotion.name };
+      });
+      this.#db
+        .prepare("INSERT INTO check_ins VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(
+          id,
+          input.occurredAt,
+          input.source,
+          input.reminderOccurrenceId,
+          input.note,
+          JSON.stringify(input.contextTags),
+          now,
+          now,
+        );
+      const statement = this.#db.prepare(
+        "INSERT INTO check_in_selections VALUES (?, ?, ?, ?)",
+      );
+      selections.forEach((selection) =>
+        statement.run(
+          id,
+          selection.emotionId,
+          selection.emotionName,
+          selection.intensity,
+        ),
+      );
+      this.#db.exec("COMMIT");
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+    return this.get(id);
+  }
+  /** Returns a persisted check-in or throws `NotFoundError`. */
+  get(id: string): CheckIn {
+    const row = this.#db
+      .prepare("SELECT * FROM check_ins WHERE id=?")
+      .get(id) as CheckInRow | undefined;
+    if (!row) throw new NotFoundError("Check-in not found.");
+    const selections = this.#db
+      .prepare(
+        "SELECT emotion_id, emotion_name, intensity FROM check_in_selections WHERE check_in_id=? ORDER BY rowid",
+      )
+      .all(id) as unknown as SelectionRow[];
+    return {
+      id: row.id,
+      occurredAt: row.occurred_at,
+      source: row.source,
+      reminderOccurrenceId: row.reminder_occurrence_id,
+      note: row.note,
+      contextTags: JSON.parse(row.context_tags_json) as string[],
+      selections: selections.map((x): CheckInSelection => ({
+        emotionId: x.emotion_id,
+        emotionName: x.emotion_name,
+        intensity: x.intensity,
+      })),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+  /** Deletes a check-in and its selections or throws `NotFoundError`. */
+  delete(id: string): void {
+    if (
+      this.#db.prepare("DELETE FROM check_ins WHERE id=?").run(id).changes === 0
+    )
+      throw new NotFoundError("Check-in not found.");
+  }
+}
