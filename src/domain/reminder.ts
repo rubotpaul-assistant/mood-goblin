@@ -45,7 +45,7 @@ export const parseCreateReminder = (value: unknown): CreateReminder => {
     throw new TypeError("name cannot contain NUL.");
   if (!Array.isArray(record.daysOfWeek) || record.daysOfWeek.length === 0)
     throw new TypeError("daysOfWeek must contain at least one day.");
-  const days = record.daysOfWeek;
+  const days = Array.from(record.daysOfWeek);
   if (
     days.some(
       (day) =>
@@ -56,7 +56,10 @@ export const parseCreateReminder = (value: unknown): CreateReminder => {
     throw new TypeError(
       "daysOfWeek must contain distinct integers from 0 through 6.",
     );
-  if (typeof record.timezone !== "string")
+  if (
+    typeof record.timezone !== "string" ||
+    /^[+-]\d{2}(?::?\d{2})?$/.test(record.timezone)
+  )
     throw new TypeError("timezone must be an IANA timezone.");
   try {
     new Intl.DateTimeFormat("en", { timeZone: record.timezone }).format();

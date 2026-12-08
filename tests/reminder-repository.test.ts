@@ -47,9 +47,12 @@ describe("ReminderRepository", () => {
 
   it.each([
     [{ ...valid, daysOfWeek: [] }],
+    [{ ...valid, daysOfWeek: new Array(1) }],
     [{ ...valid, daysOfWeek: [1, 1] }],
     [{ ...valid, localTime: "24:00" }],
     [{ ...valid, timezone: "Pacific-ish" }],
+    [{ ...valid, timezone: "+01:00" }],
+    [{ ...valid, timezone: "-0800" }],
     [{ ...valid, quietHours: { start: "10:00", end: "10:00" } }],
     [{ ...valid, enabled: 1 }],
   ])("rejects invalid schedules without writing", (input) => {
