@@ -1,0 +1,95 @@
+export type ReminderSchedule = {
+  readonly id: string;
+  readonly name: string;
+  readonly daysOfWeek: readonly number[];
+  readonly localTime: string;
+  readonly timezone: string;
+  readonly enabled: boolean;
+  readonly paused: boolean;
+  readonly quietHours: { readonly start: string; readonly end: string } | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+};
+
+export type CreateReminder = Omit<
+  ReminderSchedule,
+  "id" | "enabled" | "paused" | "createdAt" | "updatedAt"
+> & { readonly enabled?: boolean; readonly paused?: boolean };
+
+const keys = new Set([
+  "name",
+  "daysOfWeek",
+  "localTime",
+  "timezone",
+  "enabled",
+  "paused",
+  "quietHours",
+]);
+const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+const time = (value: unknown, field: string): string => {
+  if (typeof value !== "string" || !timePattern.test(value))
+    throw new TypeError(`${field} must be a 24-hour HH:MM time.`);
+  return value;
+};
+
+export const parseCreateReminder = (value: unknown): CreateReminder => {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new TypeError("Reminder must be an object.");
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record))
+    if (!keys.has(key)) throw new TypeError(`Unknown field: ${key}.`);
+  if (typeof record.name !== "string" || !record.name.trim())
+    throw new TypeError("name must be nonempty.");
+  if (record.name.includes("\0"))
+    throw new TypeError("name cannot contain NUL.");
+  if (!Array.isArray(record.daysOfWeek) || record.daysOfWeek.length === 0)
+    throw new TypeError("daysOfWeek must contain at least one day.");
+  const days = record.daysOfWeek;
+  if (
+    days.some(
+      (day) =>
+        typeof day !== "number" || !Number.isInteger(day) || day < 0 || day > 6,
+    ) ||
+    new Set(days).size !== days.length
+  )
+    throw new TypeError(
+      "daysOfWeek must contain distinct integers from 0 through 6.",
+    );
+  if (typeof record.timezone !== "string")
+    throw new TypeError("timezone must be an IANA timezone.");
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: record.timezone }).format();
+  } catch {
+    throw new TypeError("timezone must be an IANA timezone.");
+  }
+  if (record.enabled !== undefined && typeof record.enabled !== "boolean")
+    throw new TypeError("enabled must be boolean.");
+  if (record.paused !== undefined && typeof record.paused !== "boolean")
+    throw new TypeError("paused must be boolean.");
+  let quietHours: CreateReminder["quietHours"] = null;
+  if (record.quietHours !== null && record.quietHours !== undefined) {
+    if (
+      typeof record.quietHours !== "object" ||
+      Array.isArray(record.quietHours)
+    )
+      throw new TypeError("quietHours must contain start and end.");
+    const quiet = record.quietHours as Record<string, unknown>;
+    if (Object.keys(quiet).some((key) => key !== "start" && key !== "end"))
+      throw new TypeError("quietHours contains an unknown field.");
+    const start = time(quiet.start, "quietHours.start");
+    const end = time(quiet.end, "quietHours.end");
+    if (start === end)
+      throw new TypeError("quiet hours start and end must differ.");
+    quietHours = { start, end };
+  }
+  return {
+    name: record.name.trim(),
+    daysOfWeek: [...days].sort() as number[],
+    localTime: time(record.localTime, "localTime"),
+    timezone: record.timezone,
+    enabled: record.enabled ?? false,
+    paused: record.paused ?? false,
+    quietHours,
+  };
+};
