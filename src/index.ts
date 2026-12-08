@@ -9,3 +9,4 @@ export * from "./persistence/emotion-repository.js";
 export * from "./persistence/check-in-repository.js";
 export * from "./persistence/reminder-repository.js";
 export * from "./persistence/reminder-occurrence-repository.js";
+export * from "./mcp/server.js";

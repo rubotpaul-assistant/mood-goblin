@@ -1,0 +1,161 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { createMoodMcpServer } from "../src/mcp/server.js";
+import { EmotionRepository } from "../src/persistence/emotion-repository.js";
+
+describe("emotion MCP tools", () => {
+  const resources: Array<{ close(): void | Promise<void> }> = [];
+  afterEach(async () => {
+    for (const resource of resources.reverse()) await resource.close();
+    resources.length = 0;
+  });
+
+  it("discovers and calls the full emotion lifecycle over MCP transport", async () => {
+    const repository = new EmotionRepository(":memory:");
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    const tools = await client.listTools();
+    expect(tools.tools.map(({ name }) => name)).toEqual([
+      "mood_list_emotions",
+      "mood_create_emotion",
+      "mood_update_emotion",
+      "mood_archive_emotion",
+    ]);
+    const created = await client.callTool({
+      name: "mood_create_emotion",
+      arguments: { name: "Spacious", aliases: ["open"] },
+    });
+    expect(created.structuredContent).toMatchObject({
+      ok: true,
+      data: { name: "Spacious", active: true },
+    });
+    const id = (created.structuredContent as { data: { id: string } }).data.id;
+    const updated = await client.callTool({
+      name: "mood_update_emotion",
+      arguments: { id, description: "Room to breathe" },
+    });
+    expect(updated.structuredContent).toMatchObject({
+      ok: true,
+      data: { description: "Room to breathe" },
+    });
+    await client.callTool({ name: "mood_archive_emotion", arguments: { id } });
+    const active = await client.callTool({
+      name: "mood_list_emotions",
+      arguments: {},
+    });
+    expect(active.structuredContent).toEqual({
+      ok: true,
+      data: { items: [], next_cursor: null },
+    });
+  });
+
+  it("returns structured domain failures", async () => {
+    const repository = new EmotionRepository(":memory:");
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+    const result = await client.callTool({
+      name: "mood_archive_emotion",
+      arguments: { id: "missing" },
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      structuredContent: { ok: false, error: { code: "NOT_FOUND" } },
+    });
+
+    await client.callTool({
+      name: "mood_create_emotion",
+      arguments: { name: "Calm" },
+    });
+    const conflict = await client.callTool({
+      name: "mood_create_emotion",
+      arguments: { name: " calm " },
+    });
+    expect(conflict).toMatchObject({
+      isError: true,
+      structuredContent: { ok: false, error: { code: "CONFLICT" } },
+    });
+    const invalidCursor = await client.callTool({
+      name: "mood_list_emotions",
+      arguments: { cursor: "missing" },
+    });
+    expect(invalidCursor).toMatchObject({
+      isError: true,
+      structuredContent: { ok: false, error: { code: "VALIDATION_ERROR" } },
+    });
+  });
+
+  it("rejects unknown create and update arguments without applying changes", async () => {
+    const repository = new EmotionRepository(":memory:");
+    const existing = repository.create({ name: "Calm" });
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    const createResult = await client.callTool({
+      name: "mood_create_emotion",
+      arguments: { name: "Spacious", colour: "blue" },
+    });
+    expect(createResult.isError).toBe(true);
+    expect(repository.list()).toEqual([existing]);
+
+    const updateResult = await client.callTool({
+      name: "mood_update_emotion",
+      arguments: { id: existing.id, description: "changed", colour: "blue" },
+    });
+    expect(updateResult.isError).toBe(true);
+    expect(repository.list()).toEqual([existing]);
+  });
+
+  it("paginates deterministically with opaque cursors", async () => {
+    const repository = new EmotionRepository(":memory:");
+    repository.create({ name: "Calm" });
+    repository.create({ name: "Spacious" });
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+    const first = await client.callTool({
+      name: "mood_list_emotions",
+      arguments: { limit: 1 },
+    });
+    const firstData = first.structuredContent as {
+      data: { items: Array<{ name: string }>; next_cursor: string };
+    };
+    expect(firstData.data.items[0]?.name).toBe("Calm");
+    const second = await client.callTool({
+      name: "mood_list_emotions",
+      arguments: { limit: 1, cursor: firstData.data.next_cursor },
+    });
+    expect(second.structuredContent).toMatchObject({
+      ok: true,
+      data: { items: [{ name: "Spacious" }], next_cursor: null },
+    });
+  });
+});
