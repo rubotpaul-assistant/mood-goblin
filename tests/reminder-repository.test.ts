@@ -61,4 +61,50 @@ describe("ReminderRepository", () => {
     expect(repo.list()).toEqual([]);
     repo.close();
   });
+
+  it("updates and deletes schedules without replacing stable metadata", () => {
+    const repo = new ReminderRepository(
+      database(),
+      (() => {
+        const values = [
+          new Date("2026-01-01T00:00:00Z"),
+          new Date("2026-01-02T00:00:00Z"),
+        ];
+        return () => values.shift() ?? new Date("2026-01-02T00:00:00Z");
+      })(),
+      () => "r1",
+    );
+    repo.create(valid);
+    expect(repo.update("r1", { paused: true, quietHours: null })).toMatchObject(
+      {
+        id: "r1",
+        name: "Morning",
+        paused: true,
+        quietHours: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      },
+    );
+    expect(() => repo.update("r1", {})).toThrow(TypeError);
+    repo.delete("r1");
+    expect(repo.list()).toEqual([]);
+    expect(() => repo.delete("r1")).toThrow("Reminder was not found");
+    repo.close();
+  });
+
+  it.each([
+    { name: null },
+    { daysOfWeek: null },
+    { localTime: null },
+    { timezone: null },
+    { enabled: null },
+    { paused: null },
+    { name: undefined },
+  ])("rejects explicit nullish patch values without mutating", (patch) => {
+    const repo = new ReminderRepository(database(), undefined, () => "r1");
+    const original = repo.create(valid);
+    expect(() => repo.update("r1", patch)).toThrow(TypeError);
+    expect(repo.list()).toEqual([original]);
+    repo.close();
+  });
 });
