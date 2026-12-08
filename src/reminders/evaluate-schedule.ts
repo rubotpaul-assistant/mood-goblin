@@ -17,17 +17,8 @@ const weekday = new Map([
   ["Sat", 6],
 ]);
 
-const localParts = (instant: Date, timeZone: string) => {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    weekday: "short",
-  }).formatToParts(instant);
+const localParts = (instant: Date, formatter: Intl.DateTimeFormat) => {
+  const parts = formatter.formatToParts(instant);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value;
   const day = weekday.get(get("weekday") ?? "");
@@ -39,10 +30,23 @@ const localParts = (instant: Date, timeZone: string) => {
   };
 };
 
+const localFormatter = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    weekday: "short",
+  });
+
 /**
  * Finds the newest scheduled wall-clock occurrence in `(start, end]`.
- * Iterating real instants naturally skips nonexistent DST times; returning one
- * wall-clock key collapses both instants in a repeated hour.
+ * Iterating real instants backward naturally skips nonexistent DST times. The
+ * first match is the newest occurrence, and returning one wall-clock key
+ * collapses both instants in a repeated hour.
  */
 export const newestEligibleOccurrence = (
   schedule: ReminderSchedule,
@@ -50,25 +54,25 @@ export const newestEligibleOccurrence = (
   end: Date,
 ): EligibleReminderOccurrence | null => {
   if (!schedule.enabled || schedule.paused || end <= start) return null;
-  const actual = localParts(end, schedule.timezone);
+  const formatter = localFormatter(schedule.timezone);
+  const actual = localParts(end, formatter);
   if (isQuietLocalTime(actual.time, schedule.quietHours)) return null;
 
-  let newest: EligibleReminderOccurrence | null = null;
   const firstMinute = Math.floor(start.getTime() / 60_000) + 1;
   const lastMinute = Math.floor(end.getTime() / 60_000);
-  for (let minute = firstMinute; minute <= lastMinute; minute += 1) {
-    const local = localParts(new Date(minute * 60_000), schedule.timezone);
+  for (let minute = lastMinute; minute >= firstMinute; minute -= 1) {
+    const local = localParts(new Date(minute * 60_000), formatter);
     if (
       local.time === schedule.localTime &&
       schedule.daysOfWeek.includes(local.day) &&
       !isQuietLocalTime(local.time, schedule.quietHours)
     ) {
-      newest = {
+      return {
         scheduleId: schedule.id,
         localDate: local.date,
         localTime: local.time,
       };
     }
   }
-  return newest;
+  return null;
 };

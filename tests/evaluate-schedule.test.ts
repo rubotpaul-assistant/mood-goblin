@@ -31,6 +31,22 @@ describe("newestEligibleOccurrence", () => {
     });
   });
 
+  it("stops after finding the newest occurrence in a long catch-up window", () => {
+    const startedAt = performance.now();
+    expect(
+      newestEligibleOccurrence(
+        schedule(),
+        new Date("2026-10-01T00:00:00Z"),
+        new Date("2026-12-08T18:00:00Z"),
+      ),
+    ).toEqual({
+      scheduleId: "r1",
+      localDate: "2026-12-08",
+      localTime: "08:30",
+    });
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
+
   it("skips nonexistent spring-forward wall-clock times", () => {
     expect(
       newestEligibleOccurrence(
