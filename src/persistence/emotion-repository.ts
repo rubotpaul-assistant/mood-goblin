@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
   canonicalEmotionName,
@@ -26,6 +26,8 @@ type EmotionRow = {
   created_at: string;
   updated_at: string;
 };
+type IdempotencyRow = { payload_hash: string; record_id: string };
+export type IdempotentResult<T> = { record: T; replayed: boolean };
 const fromRow = (row: EmotionRow): Emotion => ({
   id: row.id,
   name: row.name,
@@ -55,7 +57,7 @@ export class EmotionRepository {
   ) {
     this.#db = new DatabaseSync(path);
     this.#db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS emotions (id TEXT PRIMARY KEY, name TEXT NOT NULL, canonical_name TEXT NOT NULL UNIQUE, description TEXT, color TEXT, icon TEXT, aliases_json TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;",
+      "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS emotions (id TEXT PRIMARY KEY, name TEXT NOT NULL, canonical_name TEXT NOT NULL UNIQUE, description TEXT, color TEXT, icon TEXT, aliases_json TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS idempotency_receipts (owner TEXT NOT NULL, operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, payload_hash TEXT NOT NULL, record_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(owner, operation, idempotency_key)) STRICT;",
     );
   }
   /** Closes the underlying SQLite connection. */
@@ -91,6 +93,57 @@ export class EmotionRepository {
       this.#translate(error);
     }
     return emotion;
+  }
+  /** Atomically creates once for a caller-scoped key and replays current state. */
+  createIdempotent(
+    value: unknown,
+    idempotencyKey: string,
+    owner = "local",
+  ): IdempotentResult<Emotion> {
+    if (!idempotencyKey.trim() || idempotencyKey.length > 200) {
+      throw new ConflictError(
+        "Provide a non-empty idempotency key up to 200 characters.",
+      );
+    }
+    const input = parseCreateEmotion(value);
+    const payloadHash = createHash("sha256")
+      .update(JSON.stringify(input))
+      .digest("hex");
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const existing = this.#db
+        .prepare(
+          "SELECT payload_hash, record_id FROM idempotency_receipts WHERE owner=? AND operation='emotion.create' AND idempotency_key=?",
+        )
+        .get(owner, idempotencyKey) as IdempotencyRow | undefined;
+      if (existing) {
+        if (existing.payload_hash !== payloadHash) {
+          throw new ConflictError(
+            "This idempotency key was already used with different input. Use a new key.",
+          );
+        }
+        const record = this.get(existing.record_id);
+        this.#db.exec("COMMIT");
+        return { record, replayed: true };
+      }
+      const record = this.create(input);
+      this.#db
+        .prepare(
+          "INSERT INTO idempotency_receipts VALUES (?, 'emotion.create', ?, ?, ?, ?)",
+        )
+        .run(
+          owner,
+          idempotencyKey,
+          payloadHash,
+          record.id,
+          this.clock().toISOString(),
+        );
+      this.#db.exec("COMMIT");
+      return { record, replayed: false };
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
   }
   /** Returns an emotion by identifier, including archived emotions. */
   get(id: string): Emotion {
