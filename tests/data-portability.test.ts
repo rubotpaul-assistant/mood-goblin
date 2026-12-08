@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EmotionRepository } from "../src/persistence/emotion-repository.js";
 import { DataPortabilityService } from "../src/persistence/data-portability.js";
@@ -28,6 +28,7 @@ describe("data portability", () => {
       emotions: [{ id: "e1", name: "Joyful" }],
     });
     const csv = service.export("csv");
+    expect(csv.artifact).not.toBe(dirname(json.artifact));
     expect(readdirSync(csv.artifact)).toContain("emotions.csv");
     expect(() => service.deleteAll("DELETE")).toThrow(/confirmation/u);
     expect(new EmotionRepository(path).list(true)).toHaveLength(1);

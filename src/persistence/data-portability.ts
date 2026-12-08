@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -37,12 +37,22 @@ export class DataPortabilityService {
       throw new Error("format must be json or csv.");
     const db = new DatabaseSync(this.databasePath, { readOnly: true });
     try {
-      const records = Object.fromEntries(
-        tables.map((table) => [table, this.readTable(db, table)]),
-      );
+      db.exec("BEGIN;");
+      let records: Record<string, Record<string, unknown>[]>;
+      try {
+        records = Object.fromEntries(
+          tables.map((table) => [table, this.readTable(db, table)]),
+        );
+        db.exec("COMMIT;");
+      } catch (error) {
+        db.exec("ROLLBACK;");
+        throw error;
+      }
       const stamp = this.clock().toISOString().replace(/:/gu, "-");
-      const directory = join(this.artifactDirectory, `mood-export-${stamp}`);
-      mkdirSync(directory, { recursive: true });
+      mkdirSync(this.artifactDirectory, { recursive: true });
+      const directory = mkdtempSync(
+        join(this.artifactDirectory, `mood-export-${stamp}-`),
+      );
       if (format === "json") {
         const artifact = join(directory, "mood-data.json");
         writeFileSync(
