@@ -256,7 +256,7 @@ cmd_status() {
     local pr_json
     pr_json="$(gh pr view "$pr_number" \
         --repo "$repo" \
-        --json "title,headRefName,headRefOid,comments")"
+        --json "title,headRefName,headRefOid,comments,reviewDecision")"
 
     local pr_title pr_branch pr_head_sha
     pr_title="$(echo "$pr_json" | jq -r '.title')"
@@ -343,6 +343,8 @@ cmd_status() {
     local review_status="NO REVIEW"
     local review_issues=""
     local review_pass=false
+    local review_decision
+    review_decision="$(echo "$pr_json" | jq -r '.reviewDecision // ""')"
 
     # Scan comments for Claude review verdicts (latest wins)
     local comments_count
@@ -378,6 +380,13 @@ cmd_status() {
                 break
             fi
         done
+    fi
+
+    # A submitted changes-requested review is authoritative. Comment-based
+    # verdicts must never override an outstanding GitHub review rejection.
+    if [[ "$review_decision" == "CHANGES_REQUESTED" ]]; then
+        review_status="CHANGES_REQUESTED"
+        review_pass=false
     fi
 
     # --- Output ---
