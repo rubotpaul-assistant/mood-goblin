@@ -15,3 +15,4 @@ export * from "./reminders/evaluate-schedule.js";
 export * from "./reminders/process-reminders.js";
 export * from "./persistence/data-portability.js";
 export * from "./mcp/server.js";
+export * from "./http/server.js";

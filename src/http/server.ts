@@ -1,0 +1,75 @@
+import Fastify, { type FastifyInstance } from "fastify";
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const LOOPBACK_HOST = "127.0.0.1";
+
+export interface HttpServerOptions {
+  allowedOrigins?: readonly string[];
+  logger?: boolean;
+}
+
+function normalizeOrigins(origins: readonly string[]): Set<string> {
+  const normalized = new Set<string>();
+  for (const origin of origins) {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error(`Unsupported HTTP origin protocol: ${parsed.protocol}`);
+    }
+    normalized.add(parsed.origin);
+  }
+  return normalized;
+}
+
+export function createHttpServer(
+  options: HttpServerOptions = {},
+): FastifyInstance {
+  const allowedOrigins = normalizeOrigins(
+    options.allowedOrigins ?? [
+      "http://127.0.0.1:4173",
+      "http://localhost:4173",
+    ],
+  );
+  const server = Fastify({ logger: options.logger ?? false });
+
+  server.addHook("onRequest", async (request, reply) => {
+    const origin = request.headers.origin;
+    if (origin !== undefined && !allowedOrigins.has(origin)) {
+      return reply.code(403).send({
+        ok: false,
+        error: {
+          code: "UNAUTHORIZED",
+          message:
+            "This request origin is not allowed. Use the local Mood Goblin UI.",
+          field: null,
+        },
+      });
+    }
+
+    if (
+      MUTATING_METHODS.has(request.method) &&
+      origin === undefined &&
+      request.headers["x-mood-goblin-client"] !== "local"
+    ) {
+      return reply.code(403).send({
+        ok: false,
+        error: {
+          code: "UNAUTHORIZED",
+          message:
+            "Local API mutations require an allowed Origin or X-Mood-Goblin-Client: local.",
+          field: null,
+        },
+      });
+    }
+  });
+
+  server.get("/health", async () => ({ ok: true, data: { status: "ready" } }));
+
+  return server;
+}
+
+export async function listenOnLoopback(
+  server: FastifyInstance,
+  port = 3000,
+): Promise<string> {
+  return server.listen({ host: LOOPBACK_HOST, port });
+}
