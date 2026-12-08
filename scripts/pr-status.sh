@@ -370,7 +370,6 @@ cmd_status() {
                 break
             elif echo "$body" | grep -qE '💬\s*COMMENTS|Verdict:.*COMMENTS'; then
                 review_status="COMMENTS"
-                review_pass=true
                 break
             fi
         done
