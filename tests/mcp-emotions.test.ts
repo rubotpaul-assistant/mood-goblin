@@ -100,6 +100,34 @@ describe("emotion MCP tools", () => {
     });
   });
 
+  it("rejects unknown create and update arguments without applying changes", async () => {
+    const repository = new EmotionRepository(":memory:");
+    const existing = repository.create({ name: "Calm" });
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    const createResult = await client.callTool({
+      name: "mood_create_emotion",
+      arguments: { name: "Spacious", colour: "blue" },
+    });
+    expect(createResult.isError).toBe(true);
+    expect(repository.list()).toEqual([existing]);
+
+    const updateResult = await client.callTool({
+      name: "mood_update_emotion",
+      arguments: { id: existing.id, description: "changed", colour: "blue" },
+    });
+    expect(updateResult.isError).toBe(true);
+    expect(repository.list()).toEqual([existing]);
+  });
+
   it("paginates deterministically with opaque cursors", async () => {
     const repository = new EmotionRepository(":memory:");
     repository.create({ name: "Calm" });

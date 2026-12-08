@@ -70,13 +70,15 @@ export function createMoodMcpServer(emotions: EmotionRepository): McpServer {
     "mood_create_emotion",
     {
       description: "Create a custom emotion in the local vocabulary.",
-      inputSchema: {
-        name: z.string(),
-        description: z.string().nullable().optional(),
-        color: z.string().nullable().optional(),
-        icon: z.string().nullable().optional(),
-        aliases: z.array(z.string()).optional(),
-      },
+      inputSchema: z
+        .object({
+          name: z.string(),
+          description: z.string().nullable().optional(),
+          color: z.string().nullable().optional(),
+          icon: z.string().nullable().optional(),
+          aliases: z.array(z.string()).optional(),
+        })
+        .strict(),
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
     async (input) => {
@@ -87,15 +89,17 @@ export function createMoodMcpServer(emotions: EmotionRepository): McpServer {
       }
     },
   );
-  const patchSchema = {
-    id: z.string().min(1),
-    name: z.string().optional(),
-    description: z.string().nullable().optional(),
-    color: z.string().nullable().optional(),
-    icon: z.string().nullable().optional(),
-    aliases: z.array(z.string()).optional(),
-    active: z.boolean().optional(),
-  };
+  const patchSchema = z
+    .object({
+      id: z.string().min(1),
+      name: z.string().optional(),
+      description: z.string().nullable().optional(),
+      color: z.string().nullable().optional(),
+      icon: z.string().nullable().optional(),
+      aliases: z.array(z.string()).optional(),
+      active: z.boolean().optional(),
+    })
+    .strict();
   server.registerTool(
     "mood_update_emotion",
     {
