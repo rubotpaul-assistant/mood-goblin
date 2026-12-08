@@ -87,6 +87,63 @@ export class CheckInRepository {
     }
     return this.get(id);
   }
+  /** Atomically replaces the editable fields and selections of a check-in. */
+  update(id: string, value: unknown): CheckIn {
+    const input = parseCheckIn(value);
+    const existing = this.get(id);
+    const now = this.clock().toISOString();
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const selections = input.selections.map((selection) => {
+        const emotion = this.#db
+          .prepare("SELECT name, active FROM emotions WHERE id=?")
+          .get(selection.emotionId) as
+          { name: string; active: number } | undefined;
+        if (!emotion) throw new NotFoundError("Emotion not found.");
+        const previous = existing.selections.find(
+          (item) => item.emotionId === selection.emotionId,
+        );
+        if (emotion.active !== 1 && previous === undefined)
+          throw new Error("Archived emotions cannot be newly selected.");
+        return {
+          ...selection,
+          emotionName: previous?.emotionName ?? emotion.name,
+        };
+      });
+      this.#db
+        .prepare(
+          "UPDATE check_ins SET occurred_at=?, source=?, reminder_occurrence_id=?, note=?, context_tags_json=?, updated_at=? WHERE id=?",
+        )
+        .run(
+          input.occurredAt,
+          input.source,
+          input.reminderOccurrenceId,
+          input.note,
+          JSON.stringify(input.contextTags),
+          now,
+          id,
+        );
+      this.#db
+        .prepare("DELETE FROM check_in_selections WHERE check_in_id=?")
+        .run(id);
+      const statement = this.#db.prepare(
+        "INSERT INTO check_in_selections VALUES (?, ?, ?, ?)",
+      );
+      selections.forEach((selection) =>
+        statement.run(
+          id,
+          selection.emotionId,
+          selection.emotionName,
+          selection.intensity,
+        ),
+      );
+      this.#db.exec("COMMIT");
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+    return this.get(id);
+  }
   /** Returns a persisted check-in or throws `NotFoundError`. */
   get(id: string): CheckIn {
     const row = this.#db

@@ -188,6 +188,32 @@ export function createMoodMcpServer(
       },
     );
     server.registerTool(
+      "mood_update_check_in",
+      {
+        description:
+          "Replace the editable fields and selections of a mood check-in atomically.",
+        inputSchema: z
+          .object({
+            id: z.string().min(1),
+            occurredAt: z.string(),
+            source: z.enum(["spontaneous", "reminder"]),
+            reminderOccurrenceId: z.string().nullable().optional(),
+            note: z.string().nullable().optional(),
+            contextTags: z.array(z.string()).optional(),
+            selections: z.array(selection).min(1),
+          })
+          .strict(),
+        annotations: { readOnlyHint: false, idempotentHint: true },
+      },
+      async ({ id, ...input }) => {
+        try {
+          return success(checkIns.update(id, input));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
       "mood_delete_check_in",
       {
         description: "Permanently delete a mood check-in and its selections.",
