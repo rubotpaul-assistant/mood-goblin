@@ -69,4 +69,23 @@ describe("EmotionRepository", () => {
     expect(repo.get(saved.id)).toEqual(saved);
     repo.close();
   });
+  it("atomically replays idempotent creates and rejects key reuse", () => {
+    const file = path();
+    const repo = new EmotionRepository(file);
+    const first = repo.createIdempotent({ name: "Grounded" }, "action-1");
+    const replay = repo.createIdempotent({ name: "Grounded" }, "action-1");
+    expect(first.replayed).toBe(false);
+    expect(replay).toEqual({ record: first.record, replayed: true });
+    expect(repo.list()).toHaveLength(1);
+    expect(() => repo.createIdempotent({ name: "Joyful" }, "action-1")).toThrow(
+      ConflictError,
+    );
+    repo.close();
+
+    const restarted = new EmotionRepository(file);
+    expect(
+      restarted.createIdempotent({ name: "Grounded" }, "action-1"),
+    ).toEqual({ record: first.record, replayed: true });
+    restarted.close();
+  });
 });

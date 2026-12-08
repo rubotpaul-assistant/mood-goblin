@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EmotionRepository } from "../src/persistence/emotion-repository.js";
 import { DataPortabilityService } from "../src/persistence/data-portability.js";
+import { CheckInRepository } from "../src/persistence/check-in-repository.js";
 
 describe("data portability", () => {
   it("exports JSON and CSV and deletes only after exact confirmation", () => {
@@ -14,8 +15,15 @@ describe("data portability", () => {
       () => new Date("2026-01-01Z"),
       () => "e1",
     );
-    repository.create({ name: "Joyful" });
+    repository.createIdempotent({ name: "Joyful" }, "create-joyful");
     repository.close();
+    const checkIns = new CheckInRepository(path, undefined, () => "c1");
+    checkIns.create({
+      occurredAt: "2026-01-01T12:00:00Z",
+      source: "spontaneous",
+      selections: [{ emotionId: "e1", intensity: 3 }],
+    });
+    checkIns.close();
     const service = new DataPortabilityService(
       path,
       join(root, "exports"),
@@ -37,6 +45,18 @@ describe("data portability", () => {
       deleted: true,
       deletedAt: "2026-02-03T04:05:06.000Z",
     });
-    expect(new EmotionRepository(path).list(true)).toEqual([]);
+    const emptyRepository = new EmotionRepository(
+      path,
+      () => new Date("2026-02-03T04:05:07Z"),
+      () => "e2",
+    );
+    expect(emptyRepository.list(true)).toEqual([]);
+    expect(
+      emptyRepository.createIdempotent({ name: "Joyful" }, "create-joyful"),
+    ).toEqual({
+      record: expect.objectContaining({ id: "e2", name: "Joyful" }),
+      replayed: false,
+    });
+    emptyRepository.close();
   });
 });
