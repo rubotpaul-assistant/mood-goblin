@@ -14,7 +14,7 @@ describe("data portability", () => {
       () => new Date("2026-01-01Z"),
       () => "e1",
     );
-    repository.create({ name: "Joyful" });
+    repository.createIdempotent({ name: "Joyful" }, "create-joyful");
     repository.close();
     const service = new DataPortabilityService(
       path,
@@ -37,6 +37,18 @@ describe("data portability", () => {
       deleted: true,
       deletedAt: "2026-02-03T04:05:06.000Z",
     });
-    expect(new EmotionRepository(path).list(true)).toEqual([]);
+    const emptyRepository = new EmotionRepository(
+      path,
+      () => new Date("2026-02-03T04:05:07Z"),
+      () => "e2",
+    );
+    expect(emptyRepository.list(true)).toEqual([]);
+    expect(
+      emptyRepository.createIdempotent({ name: "Joyful" }, "create-joyful"),
+    ).toEqual({
+      record: expect.objectContaining({ id: "e2", name: "Joyful" }),
+      replayed: false,
+    });
+    emptyRepository.close();
   });
 });

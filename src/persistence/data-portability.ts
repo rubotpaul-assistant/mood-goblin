@@ -9,7 +9,8 @@ type TableName =
   | "check_ins"
   | "check_in_selections"
   | "reminder_schedules"
-  | "reminder_occurrences";
+  | "reminder_occurrences"
+  | "idempotency_receipts";
 
 const tables: readonly TableName[] = [
   "emotions",
@@ -18,6 +19,8 @@ const tables: readonly TableName[] = [
   "reminder_schedules",
   "reminder_occurrences",
 ];
+
+const deletionTables = ["idempotency_receipts", ...tables] as const;
 
 const csvCell = (value: unknown): string => {
   const text = value === null || value === undefined ? "" : String(value);
@@ -93,7 +96,7 @@ export class DataPortabilityService {
     try {
       db.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;");
       try {
-        for (const table of [...tables].reverse()) {
+        for (const table of deletionTables) {
           if (this.tableExists(db, table)) db.exec(`DELETE FROM ${table}`);
         }
         db.exec("COMMIT;");
