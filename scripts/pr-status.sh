@@ -137,7 +137,7 @@ cmd_view() {
         local status conclusion workflow branch
         local jq_tsv='[.workflowName, .headBranch,'
         jq_tsv+=' .status, (.conclusion // "—")] | @tsv'
-        read -r workflow branch status conclusion < <(
+        IFS=$'\t' read -r workflow branch status conclusion < <(
             echo "$run_json" | jq -r "$jq_tsv"
         )
 
@@ -252,11 +252,12 @@ cmd_status() {
     local pr_json
     pr_json="$(gh pr view "$pr_number" \
         --repo "$repo" \
-        --json "title,headRefName,comments")"
+        --json "title,headRefName,headRefOid,comments")"
 
-    local pr_title pr_branch
+    local pr_title pr_branch pr_head_sha
     pr_title="$(echo "$pr_json" | jq -r '.title')"
     pr_branch="$(echo "$pr_json" | jq -r '.headRefName')"
+    pr_head_sha="$(echo "$pr_json" | jq -r '.headRefOid')"
 
     echo "=== PR #${pr_number}: ${pr_title} ==="
     echo ""
@@ -272,9 +273,9 @@ cmd_status() {
     fi
 
     run_json="$(gh run list --repo "$repo" \
-        --branch "$pr_branch" \
+        --commit "$pr_head_sha" \
         --workflow "$workflow" --limit 1 \
-        --json "databaseId,conclusion,status" \
+        --json "databaseId,conclusion,status,headSha" \
         2>/dev/null || echo "[]")"
 
     local run_count
@@ -282,18 +283,22 @@ cmd_status() {
 
     if [[ "$run_count" -eq 0 ]]; then
         ci_status="NO RUNS"
-        ci_detail="No CI runs found for branch $pr_branch"
+        ci_detail="No CI runs found for commit $pr_head_sha"
         echo "Warning: No runs found for workflow" \
-            "'$workflow' on branch '$pr_branch'." >&2
+            "'$workflow' on commit '$pr_head_sha'." >&2
         echo "  Check workflow filename or" \
             "use --workflow <file> to specify." >&2
     else
-        local run_id run_conclusion run_status
+        local run_id run_conclusion run_status run_head_sha
         run_id="$(echo "$run_json" | jq -r '.[0].databaseId')"
         run_conclusion="$(echo "$run_json" | jq -r '.[0].conclusion // ""')"
         run_status="$(echo "$run_json" | jq -r '.[0].status')"
+        run_head_sha="$(echo "$run_json" | jq -r '.[0].headSha')"
 
-        if [[ "$run_status" != "completed" ]]; then
+        if [[ "$run_head_sha" != "$pr_head_sha" ]]; then
+            ci_status="STALE"
+            ci_detail="Run #${run_id} is for commit ${run_head_sha}, not ${pr_head_sha}"
+        elif [[ "$run_status" != "completed" ]]; then
             ci_status="IN PROGRESS"
             ci_detail="Run #${run_id} is ${run_status}"
         else
