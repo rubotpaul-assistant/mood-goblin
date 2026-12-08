@@ -83,13 +83,18 @@ export function createMoodMcpServer(
           color: z.string().nullable().optional(),
           icon: z.string().nullable().optional(),
           aliases: z.array(z.string()).optional(),
+          idempotency_key: z.string().min(1).max(200),
         })
         .strict(),
-      annotations: { readOnlyHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, idempotentHint: true },
     },
-    async (input) => {
+    async ({ idempotency_key, ...input }) => {
       try {
-        return success(emotions.create(input));
+        const { record, replayed } = emotions.createIdempotent(
+          input,
+          idempotency_key,
+        );
+        return success({ ...record, replayed });
       } catch (error) {
         return failure(error);
       }
