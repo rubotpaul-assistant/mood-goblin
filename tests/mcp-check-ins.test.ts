@@ -52,6 +52,27 @@ describe("check-in MCP tools", () => {
       data: { occurredAt: "2026-12-01T20:00:00.000Z" },
     });
     expect(
+      (
+        await client.callTool({
+          name: "mood_list_check_ins",
+          arguments: {
+            start: "2026-12-01T20:00:00.000Z",
+            end: "2026-12-01T20:00:00.001Z",
+            emotion_ids: [emotion.id],
+            source: "spontaneous",
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({ ok: true, data: { items: [{ id }] } });
+    expect(
+      (
+        await client.callTool({
+          name: "mood_list_check_ins",
+          arguments: { cursor: "missing" },
+        })
+      ).structuredContent,
+    ).toMatchObject({ ok: false, error: { code: "VALIDATION_ERROR" } });
+    expect(
       (await client.callTool({ name: "mood_get_check_in", arguments: { id } }))
         .structuredContent,
     ).toMatchObject({ ok: true, data: { id } });

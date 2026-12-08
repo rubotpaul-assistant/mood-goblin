@@ -116,6 +116,44 @@ describe("CheckInRepository", () => {
     expect(() => repo.delete("check")).toThrow(NotFoundError);
     repo.close();
   });
+  it("lists newest-first and applies all supported filters", () => {
+    const path = database();
+    const emotions = new EmotionRepository(path, undefined, () => "joy");
+    emotions.create({ name: "Joyful" });
+    emotions.close();
+    const ids = ["older", "newer"];
+    const repo = new CheckInRepository(path, undefined, () => ids.shift()!);
+    repo.create({
+      occurredAt: "2026-12-01T00:00:00Z",
+      source: "spontaneous",
+      contextTags: ["home"],
+      selections: [{ emotionId: "joy" }],
+    });
+    repo.create({
+      occurredAt: "2026-12-02T00:00:00Z",
+      source: "spontaneous",
+      contextTags: ["work"],
+      selections: [{ emotionId: "joy" }],
+    });
+    expect(repo.list().map(({ id }) => id)).toEqual(["newer", "older"]);
+    expect(repo.list({ source: "reminder" })).toEqual([]);
+    expect(repo.list({ emotionIds: ["missing"] })).toEqual([]);
+    expect(repo.list({ contextTags: ["missing"] })).toEqual([]);
+    expect(repo.list({ start: "2026-12-03T00:00:00Z" })).toEqual([]);
+    expect(repo.list({ end: "2026-12-01T00:00:00Z" })).toEqual([]);
+    expect(
+      repo
+        .list({
+          start: "2026-12-01T00:00:00Z",
+          end: "2026-12-02T00:00:00Z",
+          source: "spontaneous",
+          emotionIds: ["joy"],
+          contextTags: ["home"],
+        })
+        .map(({ id }) => id),
+    ).toEqual(["older"]);
+    repo.close();
+  });
 });
 
 describe("check-in validation", () => {
