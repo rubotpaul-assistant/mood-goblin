@@ -106,6 +106,13 @@ export const parseUpdateReminder = (value: unknown): UpdateReminder => {
     throw new TypeError("Reminder patch must change at least one field.");
   for (const key of Object.keys(record))
     if (!keys.has(key)) throw new TypeError(`Unknown field: ${key}.`);
+  for (const key of Object.keys(record)) {
+    if (
+      record[key] === undefined ||
+      (key !== "quietHours" && record[key] === null)
+    )
+      throw new TypeError(`${key} must not be null or undefined.`);
+  }
   const base = {
     name: record.name ?? "placeholder",
     daysOfWeek: record.daysOfWeek ?? [0],

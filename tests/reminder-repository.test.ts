@@ -91,4 +91,20 @@ describe("ReminderRepository", () => {
     expect(() => repo.delete("r1")).toThrow("Reminder was not found");
     repo.close();
   });
+
+  it.each([
+    { name: null },
+    { daysOfWeek: null },
+    { localTime: null },
+    { timezone: null },
+    { enabled: null },
+    { paused: null },
+    { name: undefined },
+  ])("rejects explicit nullish patch values without mutating", (patch) => {
+    const repo = new ReminderRepository(database(), undefined, () => "r1");
+    const original = repo.create(valid);
+    expect(() => repo.update("r1", patch)).toThrow(TypeError);
+    expect(repo.list()).toEqual([original]);
+    repo.close();
+  });
 });
