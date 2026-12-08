@@ -61,4 +61,39 @@ describe("summarizeRange", () => {
       ).observedLocalDates,
     ).toEqual(["2026-12-01"]);
   });
+  it("excludes check-ins outside the requested half-open range", () => {
+    const summary = summarizeRange(
+      [
+        item("2026-11-30T23:59:59Z", [
+          { emotionId: "outside", emotionName: "Outside", intensity: 5 },
+        ]),
+        item("2026-12-01T00:00:00Z", [
+          { emotionId: "inside", emotionName: "Inside", intensity: 2 },
+        ]),
+        item("2026-12-02T00:00:00Z", [
+          { emotionId: "outside", emotionName: "Outside", intensity: 5 },
+        ]),
+      ],
+      "2026-12-01T00:00:00Z",
+      "2026-12-02T00:00:00Z",
+      "UTC",
+    );
+    expect(summary).toMatchObject({
+      checkInCount: 1,
+      emotionCounts: { inside: 1 },
+      recordedIntensityCount: 1,
+      meanIntensity: 2,
+      observedLocalDates: ["2026-12-01"],
+    });
+  });
+  it("requires explicit offsets on range bounds", () => {
+    expect(() =>
+      summarizeRange(
+        [],
+        "2026-12-01T00:00:00",
+        "2026-12-02T00:00:00Z",
+        "America/Los_Angeles",
+      ),
+    ).toThrow("start must be an ISO date-time.");
+  });
 });

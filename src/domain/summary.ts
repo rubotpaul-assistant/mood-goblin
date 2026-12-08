@@ -1,4 +1,4 @@
-import { CheckIn } from "./check-in.js";
+import { CheckIn, normalizeIsoDateTime } from "./check-in.js";
 import { ValidationError } from "./emotion.js";
 
 export interface MoodRangeSummary {
@@ -42,13 +42,11 @@ export function summarizeRange(
       "timezone",
     );
   }
-  const startDate = new Date(start);
-  const endDate = new Date(end);
-  if (
-    !Number.isFinite(startDate.valueOf()) ||
-    !Number.isFinite(endDate.valueOf()) ||
-    startDate >= endDate
-  )
+  const normalizedStart = normalizeIsoDateTime(start, "start");
+  const normalizedEnd = normalizeIsoDateTime(end, "end");
+  const startDate = new Date(normalizedStart);
+  const endDate = new Date(normalizedEnd);
+  if (startDate >= endDate)
     throw new ValidationError(
       "start and end must define a nonempty range.",
       "start",
@@ -58,7 +56,11 @@ export function summarizeRange(
   const observed = new Set<string>();
   let intensityTotal = 0;
   let recordedIntensityCount = 0;
-  for (const checkIn of checkIns) {
+  const rangedCheckIns = checkIns.filter((checkIn) => {
+    const occurredAt = new Date(checkIn.occurredAt);
+    return occurredAt >= startDate && occurredAt < endDate;
+  });
+  for (const checkIn of rangedCheckIns) {
     observed.add(localDate(new Date(checkIn.occurredAt), timezone));
     const ids = [...checkIn.selections.map((item) => item.emotionId)].sort();
     for (const selection of checkIn.selections) {
@@ -90,7 +92,7 @@ export function summarizeRange(
     start,
     end,
     timezone,
-    checkInCount: checkIns.length,
+    checkInCount: rangedCheckIns.length,
     emotionCounts,
     recordedIntensityCount,
     meanIntensity:
