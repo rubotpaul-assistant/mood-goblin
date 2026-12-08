@@ -4,6 +4,10 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib/review-verdict.sh
+source "$SCRIPT_DIR/lib/review-verdict.sh"
+
 VERSION="1.0.0"
 VERBOSE=false
 
@@ -351,13 +355,14 @@ cmd_status() {
             local body
             body="$(echo "$pr_json" | jq -r ".comments[$i].body")"
 
-            # Check for verdict patterns
-            if echo "$body" | grep -qE '✅\s*LGTM|Verdict:.*LGTM'; then
+            local verdict
+            verdict="$(parse_review_verdict "$body")"
+
+            if [[ "$verdict" == "LGTM" ]]; then
                 review_status="LGTM"
                 review_pass=true
                 break
-            elif echo "$body" | \
-                grep -qE '🔄\s*CHANGES_REQUESTED|Verdict:.*CHANGES_REQUESTED'; then
+            elif [[ "$verdict" == "CHANGES_REQUESTED" ]]; then
                 review_status="CHANGES_REQUESTED"
 
                 # Extract problems section
@@ -368,7 +373,7 @@ cmd_status() {
                     review_issues="$(echo "$body" | grep '🔴' || true)"
                 fi
                 break
-            elif echo "$body" | grep -qE '💬\s*COMMENTS|Verdict:.*COMMENTS'; then
+            elif [[ "$verdict" == "COMMENTS" ]]; then
                 review_status="COMMENTS"
                 break
             fi
