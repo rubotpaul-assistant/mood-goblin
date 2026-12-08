@@ -152,6 +152,12 @@ describe("CheckInRepository", () => {
         })
         .map(({ id }) => id),
     ).toEqual(["older"]);
+    expect(() => repo.list({ start: "2026-02-30T00:00:00Z" })).toThrow(
+      "start must be an ISO date-time.",
+    );
+    expect(() => repo.list({ end: "2026-12-01T00:00:00" })).toThrow(
+      "end must be an ISO date-time.",
+    );
     repo.close();
   });
 });

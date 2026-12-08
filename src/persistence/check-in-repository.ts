@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { CheckIn, CheckInSelection, parseCheckIn } from "../domain/check-in.js";
+import {
+  CheckIn,
+  CheckInSelection,
+  normalizeIsoDateTime,
+  parseCheckIn,
+} from "../domain/check-in.js";
 import { NotFoundError } from "./emotion-repository.js";
 
 type CheckInRow = {
@@ -181,9 +186,11 @@ export class CheckInRepository {
   /** Lists check-ins newest-first, using inclusive start and exclusive end. */
   list(filter: CheckInListFilter = {}): CheckIn[] {
     const start = filter.start
-      ? new Date(filter.start).toISOString()
+      ? normalizeIsoDateTime(filter.start, "start")
       : undefined;
-    const end = filter.end ? new Date(filter.end).toISOString() : undefined;
+    const end = filter.end
+      ? normalizeIsoDateTime(filter.end, "end")
+      : undefined;
     const rows = this.#db
       .prepare("SELECT id FROM check_ins ORDER BY occurred_at DESC, id ASC")
       .all() as unknown as { id: string }[];
