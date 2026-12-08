@@ -7,7 +7,7 @@ parse_review_verdict() {
     local verdict
 
     verdict="$(printf '%s\n' "$body" | sed -nE \
-        's/^[[:space:]]*Verdict:[[:space:]]*(LGTM|CHANGES_REQUESTED|COMMENTS)[[:space:]]*$/\1/p' | \
+        's/^[[:space:]]*(#{1,6}[[:space:]]*)?Verdict:[[:space:]]*(LGTM|CHANGES_REQUESTED|COMMENTS)[[:space:]]*$/\2/p' | \
         tail -n 1)"
 
     if [[ -n "$verdict" ]]; then

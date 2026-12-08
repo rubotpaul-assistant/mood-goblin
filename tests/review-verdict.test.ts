@@ -22,6 +22,16 @@ describe("review verdict parsing", () => {
     expect(parse("Review complete\nVerdict: LGTM")).toBe("LGTM");
   });
 
+  it("accepts an exact verdict under a Markdown heading", () => {
+    expect(parse("Review complete\n## Verdict: CHANGES_REQUESTED")).toBe(
+      "CHANGES_REQUESTED",
+    );
+  });
+
+  it("does not accept commentary appended to a Markdown verdict heading", () => {
+    expect(parse("## Verdict: CHANGES_REQUESTED — not LGTM")).toBe("");
+  });
+
   it("does not accept LGTM text inside a changes-requested verdict", () => {
     expect(parse("Verdict: CHANGES_REQUESTED — not LGTM")).toBe("");
   });
