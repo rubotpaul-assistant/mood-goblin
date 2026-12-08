@@ -4,6 +4,7 @@
 
 export * from "./domain/emotion.js";
 export * from "./domain/check-in.js";
+export * from "./domain/summary.js";
 export * from "./domain/reminder.js";
 export * from "./persistence/emotion-repository.js";
 export * from "./persistence/check-in-repository.js";
