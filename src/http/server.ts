@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance } from "fastify";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const LOOPBACK_HOST = "127.0.0.1";
+const ALLOWED_METHODS = "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS";
+const ALLOWED_HEADERS = "Content-Type,X-Mood-Goblin-Client";
 
 export interface HttpServerOptions {
   allowedOrigins?: readonly string[];
@@ -45,6 +47,13 @@ export function createHttpServer(
       });
     }
 
+    if (origin !== undefined) {
+      reply.header("Access-Control-Allow-Origin", origin);
+      reply.header("Access-Control-Allow-Methods", ALLOWED_METHODS);
+      reply.header("Access-Control-Allow-Headers", ALLOWED_HEADERS);
+      reply.header("Vary", "Origin");
+    }
+
     if (
       MUTATING_METHODS.has(request.method) &&
       origin === undefined &&
@@ -61,6 +70,8 @@ export function createHttpServer(
       });
     }
   });
+
+  server.options("*", async (_request, reply) => reply.code(204).send());
 
   server.get("/health", async () => ({ ok: true, data: { status: "ready" } }));
 

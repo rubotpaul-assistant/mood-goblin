@@ -38,6 +38,41 @@ describe("Mood Goblin HTTP security foundation", () => {
     expect(response.json().error.code).toBe("UNAUTHORIZED");
   });
 
+  it("returns CORS headers for an allowed browser origin", async () => {
+    const response = await makeServer().inject({
+      method: "GET",
+      url: "/health",
+      headers: { origin: "http://127.0.0.1:4173" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["access-control-allow-origin"]).toBe(
+      "http://127.0.0.1:4173",
+    );
+    expect(response.headers.vary).toBe("Origin");
+  });
+
+  it("handles preflight requests only for allowed browser origins", async () => {
+    const response = await makeServer().inject({
+      method: "OPTIONS",
+      url: "/health",
+      headers: {
+        origin: "http://127.0.0.1:4173",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    });
+
+    expect(response.statusCode).toBe(204);
+    expect(response.headers["access-control-allow-origin"]).toBe(
+      "http://127.0.0.1:4173",
+    );
+    expect(response.headers["access-control-allow-methods"]).toContain("POST");
+    expect(response.headers["access-control-allow-headers"]).toContain(
+      "Content-Type",
+    );
+  });
+
   it("rejects originless mutations without the explicit local-client header", async () => {
     const server = makeServer();
     server.post("/probe", async () => ({ ok: true }));
