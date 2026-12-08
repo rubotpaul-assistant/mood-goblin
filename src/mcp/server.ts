@@ -6,6 +6,7 @@ import {
   NotFoundError,
 } from "../persistence/emotion-repository.js";
 import { CheckInRepository } from "../persistence/check-in-repository.js";
+import { ReminderRepository } from "../persistence/reminder-repository.js";
 
 const success = (data: unknown) => ({
   content: [
@@ -41,6 +42,7 @@ const failure = (error: unknown) => {
 export function createMoodMcpServer(
   emotions: EmotionRepository,
   checkIns?: CheckInRepository,
+  reminders?: ReminderRepository,
 ): McpServer {
   const server = new McpServer({ name: "mood-goblin", version: "0.1.0" });
   server.registerTool(
@@ -199,6 +201,91 @@ export function createMoodMcpServer(
       async ({ id }) => {
         try {
           checkIns.delete(id);
+          return success({ id, deleted: true });
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+  }
+  if (reminders) {
+    const quietHours = z
+      .object({ start: z.string(), end: z.string() })
+      .strict()
+      .nullable();
+    const reminderFields = {
+      name: z.string(),
+      daysOfWeek: z.array(z.number().int()),
+      localTime: z.string(),
+      timezone: z.string(),
+      enabled: z.boolean().optional(),
+      paused: z.boolean().optional(),
+      quietHours: quietHours.optional(),
+    };
+    server.registerTool(
+      "mood_create_reminder",
+      {
+        description: "Create a persisted local reminder schedule.",
+        inputSchema: z.object(reminderFields).strict(),
+        annotations: { readOnlyHint: false, idempotentHint: false },
+      },
+      async (input) => {
+        try {
+          return success(reminders.create(input));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
+      "mood_update_reminder",
+      {
+        description: "Patch a reminder schedule, including pause state.",
+        inputSchema: z
+          .object({
+            id: z.string().min(1),
+            name: z.string().optional(),
+            daysOfWeek: z.array(z.number().int()).optional(),
+            localTime: z.string().optional(),
+            timezone: z.string().optional(),
+            enabled: z.boolean().optional(),
+            paused: z.boolean().optional(),
+            quietHours: quietHours.optional(),
+          })
+          .strict(),
+        annotations: { readOnlyHint: false, idempotentHint: true },
+      },
+      async ({ id, ...patch }) => {
+        try {
+          return success(reminders.update(id, patch));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
+      "mood_list_reminders",
+      {
+        description: "List reminder schedules in stable creation order.",
+        inputSchema: z.object({}).strict(),
+        annotations: { readOnlyHint: true, idempotentHint: true },
+      },
+      async () => success({ items: reminders.list(), next_cursor: null }),
+    );
+    server.registerTool(
+      "mood_delete_reminder",
+      {
+        description: "Permanently delete a reminder schedule.",
+        inputSchema: z.object({ id: z.string().min(1) }).strict(),
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+        },
+      },
+      async ({ id }) => {
+        try {
+          reminders.delete(id);
           return success({ id, deleted: true });
         } catch (error) {
           return failure(error);

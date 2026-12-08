@@ -15,6 +15,7 @@ export type CreateReminder = Omit<
   ReminderSchedule,
   "id" | "enabled" | "paused" | "createdAt" | "updatedAt"
 > & { readonly enabled?: boolean; readonly paused?: boolean };
+export type UpdateReminder = Partial<CreateReminder>;
 
 const keys = new Set([
   "name",
@@ -95,4 +96,32 @@ export const parseCreateReminder = (value: unknown): CreateReminder => {
     paused: record.paused ?? false,
     quietHours,
   };
+};
+
+export const parseUpdateReminder = (value: unknown): UpdateReminder => {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new TypeError("Reminder patch must be an object.");
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).length === 0)
+    throw new TypeError("Reminder patch must change at least one field.");
+  for (const key of Object.keys(record))
+    if (!keys.has(key)) throw new TypeError(`Unknown field: ${key}.`);
+  const base = {
+    name: record.name ?? "placeholder",
+    daysOfWeek: record.daysOfWeek ?? [0],
+    localTime: record.localTime ?? "00:00",
+    timezone: record.timezone ?? "UTC",
+    ...(record.enabled === undefined ? {} : { enabled: record.enabled }),
+    ...(record.paused === undefined ? {} : { paused: record.paused }),
+    ...(record.quietHours === undefined
+      ? {}
+      : { quietHours: record.quietHours }),
+  };
+  const parsed = parseCreateReminder(base);
+  return Object.fromEntries(
+    Object.keys(record).map((key) => [
+      key,
+      parsed[key as keyof CreateReminder],
+    ]),
+  ) as UpdateReminder;
 };

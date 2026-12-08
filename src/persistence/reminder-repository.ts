@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { parseCreateReminder, ReminderSchedule } from "../domain/reminder.js";
+import {
+  parseCreateReminder,
+  parseUpdateReminder,
+  ReminderSchedule,
+} from "../domain/reminder.js";
+import { NotFoundError } from "./emotion-repository.js";
 
 type Row = {
   id: string;
@@ -81,5 +86,45 @@ export class ReminderRepository {
         .prepare("SELECT * FROM reminder_schedules ORDER BY created_at, id")
         .all() as unknown as Row[]
     ).map(fromRow);
+  }
+  get(id: string): ReminderSchedule {
+    const row = this.#db
+      .prepare("SELECT * FROM reminder_schedules WHERE id = ?")
+      .get(id) as Row | undefined;
+    if (!row) throw new NotFoundError("Reminder was not found.");
+    return fromRow(row);
+  }
+  update(id: string, value: unknown): ReminderSchedule {
+    const current = this.get(id);
+    const patch = parseUpdateReminder(value);
+    const updated = {
+      ...current,
+      ...patch,
+      updatedAt: this.clock().toISOString(),
+    };
+    this.#db
+      .prepare(
+        "UPDATE reminder_schedules SET name=?, days_json=?, local_time=?, timezone=?, enabled=?, paused=?, quiet_start=?, quiet_end=?, updated_at=? WHERE id=?",
+      )
+      .run(
+        updated.name,
+        JSON.stringify(updated.daysOfWeek),
+        updated.localTime,
+        updated.timezone,
+        updated.enabled ? 1 : 0,
+        updated.paused ? 1 : 0,
+        updated.quietHours?.start ?? null,
+        updated.quietHours?.end ?? null,
+        updated.updatedAt,
+        id,
+      );
+    return this.get(id);
+  }
+  delete(id: string): void {
+    const result = this.#db
+      .prepare("DELETE FROM reminder_schedules WHERE id = ?")
+      .run(id);
+    if (result.changes === 0)
+      throw new NotFoundError("Reminder was not found.");
   }
 }
