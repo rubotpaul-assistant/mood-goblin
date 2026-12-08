@@ -20,7 +20,10 @@ const tables: readonly TableName[] = [
   "reminder_occurrences",
 ];
 
-const deletionTables = ["idempotency_receipts", ...tables] as const;
+const deletionTables = [
+  "idempotency_receipts",
+  ...[...tables].reverse(),
+] as const;
 
 const csvCell = (value: unknown): string => {
   const text = value === null || value === undefined ? "" : String(value);

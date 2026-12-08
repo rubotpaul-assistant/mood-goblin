@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EmotionRepository } from "../src/persistence/emotion-repository.js";
 import { DataPortabilityService } from "../src/persistence/data-portability.js";
+import { CheckInRepository } from "../src/persistence/check-in-repository.js";
 
 describe("data portability", () => {
   it("exports JSON and CSV and deletes only after exact confirmation", () => {
@@ -16,6 +17,13 @@ describe("data portability", () => {
     );
     repository.createIdempotent({ name: "Joyful" }, "create-joyful");
     repository.close();
+    const checkIns = new CheckInRepository(path, undefined, () => "c1");
+    checkIns.create({
+      occurredAt: "2026-01-01T12:00:00Z",
+      source: "spontaneous",
+      selections: [{ emotionId: "e1", intensity: 3 }],
+    });
+    checkIns.close();
     const service = new DataPortabilityService(
       path,
       join(root, "exports"),
