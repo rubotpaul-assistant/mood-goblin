@@ -50,14 +50,39 @@ const text = (
     );
   return value.trim();
 };
+/**
+ * Validates and normalizes an untrusted check-in payload.
+ *
+ * Dates must be real ISO 8601 date-times with an explicit UTC designator or
+ * numeric offset and are normalized to UTC. Reminder check-ins require an
+ * occurrence id, while spontaneous check-ins forbid one. Throws
+ * `ValidationError` for malformed input, unknown fields, and invalid source,
+ * tag, or selection combinations.
+ */
 export function parseCheckIn(value: unknown): CheckInInput {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new ValidationError("Expected an object.", null);
   const record = value as Record<string, unknown>;
   const unknown = Object.keys(record).find((field) => !allowed.has(field));
-  if (unknown) throw new ValidationError(`Unknown field: ${unknown}.`, unknown);
+  if (unknown !== undefined)
+    throw new ValidationError(`Unknown field: ${unknown}.`, unknown);
   const occurredAt = text(record.occurredAt, "occurredAt")!;
-  if (!Number.isFinite(Date.parse(occurredAt)))
+  const isoDateTime =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+  const match = isoDateTime.exec(occurredAt);
+  const timestamp = match === null ? Number.NaN : Date.parse(occurredAt);
+  const normalized = new Date(timestamp);
+  const validCalendarDate =
+    match !== null &&
+    Number.isFinite(timestamp) &&
+    new Date(
+      `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}${match[7] === undefined ? "" : `.${match[7]}`}Z`,
+    )
+      .toISOString()
+      .startsWith(
+        `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}`,
+      );
+  if (!validCalendarDate)
     throw new ValidationError(
       "occurredAt must be an ISO date-time.",
       "occurredAt",
@@ -135,7 +160,7 @@ export function parseCheckIn(value: unknown): CheckInInput {
       "selections",
     );
   return {
-    occurredAt: new Date(occurredAt).toISOString(),
+    occurredAt: normalized.toISOString(),
     source: record.source,
     reminderOccurrenceId,
     note,
