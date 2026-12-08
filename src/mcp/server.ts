@@ -5,6 +5,7 @@ import {
   EmotionRepository,
   NotFoundError,
 } from "../persistence/emotion-repository.js";
+import { CheckInRepository } from "../persistence/check-in-repository.js";
 
 const success = (data: unknown) => ({
   content: [
@@ -37,7 +38,10 @@ const failure = (error: unknown) => {
 };
 
 /** Creates the Mood Goblin MCP server backed by the supplied repository. */
-export function createMoodMcpServer(emotions: EmotionRepository): McpServer {
+export function createMoodMcpServer(
+  emotions: EmotionRepository,
+  checkIns?: CheckInRepository,
+): McpServer {
   const server = new McpServer({ name: "mood-goblin", version: "0.1.0" });
   server.registerTool(
     "mood_list_emotions",
@@ -134,5 +138,73 @@ export function createMoodMcpServer(emotions: EmotionRepository): McpServer {
       }
     },
   );
+  if (checkIns) {
+    const selection = z
+      .object({
+        emotionId: z.string().min(1),
+        intensity: z.number().int().min(0).max(4).nullable().optional(),
+      })
+      .strict();
+    server.registerTool(
+      "mood_create_check_in",
+      {
+        description:
+          "Atomically record a mood check-in and emotion selections.",
+        inputSchema: z
+          .object({
+            occurredAt: z.string(),
+            source: z.enum(["spontaneous", "reminder"]),
+            reminderOccurrenceId: z.string().nullable().optional(),
+            note: z.string().nullable().optional(),
+            contextTags: z.array(z.string()).optional(),
+            selections: z.array(selection).min(1),
+          })
+          .strict(),
+        annotations: { readOnlyHint: false, idempotentHint: false },
+      },
+      async (input) => {
+        try {
+          return success(checkIns.create(input));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
+      "mood_get_check_in",
+      {
+        description: "Retrieve one mood check-in by stable ID.",
+        inputSchema: z.object({ id: z.string().min(1) }).strict(),
+        annotations: { readOnlyHint: true, idempotentHint: true },
+      },
+      async ({ id }) => {
+        try {
+          return success(checkIns.get(id));
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
+      "mood_delete_check_in",
+      {
+        description: "Permanently delete a mood check-in and its selections.",
+        inputSchema: z.object({ id: z.string().min(1) }).strict(),
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+        },
+      },
+      async ({ id }) => {
+        try {
+          checkIns.delete(id);
+          return success({ id, deleted: true });
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+  }
   return server;
 }
