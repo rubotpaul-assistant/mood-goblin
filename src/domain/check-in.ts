@@ -50,6 +50,28 @@ const text = (
     );
   return value.trim();
 };
+
+/** Validates a real ISO 8601 date-time with an explicit offset and returns UTC. */
+export function normalizeIsoDateTime(value: string, field: string): string {
+  const isoDateTime =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+  const match = isoDateTime.exec(value);
+  const timestamp = match === null ? Number.NaN : Date.parse(value);
+  const normalized = new Date(timestamp);
+  const validCalendarDate =
+    match !== null &&
+    Number.isFinite(timestamp) &&
+    new Date(
+      `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}${match[7] === undefined ? "" : `.${match[7]}`}Z`,
+    )
+      .toISOString()
+      .startsWith(
+        `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}`,
+      );
+  if (!validCalendarDate)
+    throw new ValidationError(`${field} must be an ISO date-time.`, field);
+  return normalized.toISOString();
+}
 /**
  * Validates and normalizes an untrusted check-in payload.
  *
@@ -67,26 +89,7 @@ export function parseCheckIn(value: unknown): CheckInInput {
   if (unknown !== undefined)
     throw new ValidationError(`Unknown field: ${unknown}.`, unknown);
   const occurredAt = text(record.occurredAt, "occurredAt")!;
-  const isoDateTime =
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
-  const match = isoDateTime.exec(occurredAt);
-  const timestamp = match === null ? Number.NaN : Date.parse(occurredAt);
-  const normalized = new Date(timestamp);
-  const validCalendarDate =
-    match !== null &&
-    Number.isFinite(timestamp) &&
-    new Date(
-      `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}${match[7] === undefined ? "" : `.${match[7]}`}Z`,
-    )
-      .toISOString()
-      .startsWith(
-        `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}`,
-      );
-  if (!validCalendarDate)
-    throw new ValidationError(
-      "occurredAt must be an ISO date-time.",
-      "occurredAt",
-    );
+  const normalizedOccurredAt = normalizeIsoDateTime(occurredAt, "occurredAt");
   if (record.source !== "spontaneous" && record.source !== "reminder")
     throw new ValidationError(
       "source must be spontaneous or reminder.",
@@ -160,7 +163,7 @@ export function parseCheckIn(value: unknown): CheckInInput {
       "selections",
     );
   return {
-    occurredAt: normalized.toISOString(),
+    occurredAt: normalizedOccurredAt,
     source: record.source,
     reminderOccurrenceId,
     note,

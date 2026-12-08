@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { CheckIn, CheckInSelection, parseCheckIn } from "../domain/check-in.js";
+import {
+  CheckIn,
+  CheckInSelection,
+  normalizeIsoDateTime,
+  parseCheckIn,
+} from "../domain/check-in.js";
 import { NotFoundError } from "./emotion-repository.js";
 
 type CheckInRow = {
@@ -17,6 +22,13 @@ type SelectionRow = {
   emotion_id: string;
   emotion_name: string;
   intensity: number | null;
+};
+export type CheckInListFilter = {
+  start?: string;
+  end?: string;
+  emotionIds?: string[];
+  source?: "spontaneous" | "reminder";
+  contextTags?: string[];
 };
 
 /** Persists check-ins and their emotion snapshots atomically in SQLite. */
@@ -170,6 +182,37 @@ export class CheckInRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+  /** Lists check-ins newest-first, using inclusive start and exclusive end. */
+  list(filter: CheckInListFilter = {}): CheckIn[] {
+    const start = filter.start
+      ? normalizeIsoDateTime(filter.start, "start")
+      : undefined;
+    const end = filter.end
+      ? normalizeIsoDateTime(filter.end, "end")
+      : undefined;
+    const rows = this.#db
+      .prepare("SELECT id FROM check_ins ORDER BY occurred_at DESC, id ASC")
+      .all() as unknown as { id: string }[];
+    const emotionIds = new Set(filter.emotionIds ?? []);
+    const contextTags = new Set(filter.contextTags ?? []);
+    return rows
+      .map(({ id }) => this.get(id))
+      .filter((item) => {
+        if (start !== undefined && item.occurredAt < start) return false;
+        if (end !== undefined && item.occurredAt >= end) return false;
+        if (filter.source !== undefined && item.source !== filter.source)
+          return false;
+        if (
+          emotionIds.size > 0 &&
+          !item.selections.some(({ emotionId }) => emotionIds.has(emotionId))
+        )
+          return false;
+        return (
+          contextTags.size === 0 ||
+          item.contextTags.some((tag) => contextTags.has(tag))
+        );
+      });
   }
   /** Deletes a check-in and its selections or throws `NotFoundError`. */
   delete(id: string): void {

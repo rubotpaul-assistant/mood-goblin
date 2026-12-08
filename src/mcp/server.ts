@@ -188,6 +188,50 @@ export function createMoodMcpServer(
       },
     );
     server.registerTool(
+      "mood_list_check_ins",
+      {
+        description:
+          "List check-ins newest-first, filtered by an inclusive start, exclusive end, emotion, source, or context tag.",
+        inputSchema: z
+          .object({
+            start: z.string().optional(),
+            end: z.string().optional(),
+            emotion_ids: z.array(z.string().min(1)).optional(),
+            source: z.enum(["spontaneous", "reminder"]).optional(),
+            context_tags: z.array(z.string().min(1)).optional(),
+            limit: z.number().int().min(1).max(100).default(50),
+            cursor: z.string().optional(),
+          })
+          .strict(),
+        annotations: { readOnlyHint: true, idempotentHint: true },
+      },
+      async ({ emotion_ids, context_tags, limit, cursor, ...filter }) => {
+        try {
+          const all = checkIns.list({
+            start: filter.start,
+            end: filter.end,
+            source: filter.source,
+            emotionIds: emotion_ids,
+            contextTags: context_tags,
+          });
+          const start = cursor
+            ? all.findIndex((item) => item.id === cursor) + 1
+            : 0;
+          if (cursor && start === 0) throw new Error("Cursor is not valid.");
+          const items = all.slice(start, start + limit);
+          return success({
+            items,
+            next_cursor:
+              start + limit < all.length
+                ? (items[items.length - 1]?.id ?? null)
+                : null,
+          });
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
       "mood_update_check_in",
       {
         description:
