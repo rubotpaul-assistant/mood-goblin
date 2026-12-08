@@ -58,6 +58,29 @@ describe("check-in MCP tools", () => {
     expect(
       (
         await client.callTool({
+          name: "mood_update_check_in",
+          arguments: {
+            id,
+            occurredAt: "2026-12-02T12:00:00-08:00",
+            source: "spontaneous",
+            note: null,
+            contextTags: ["home"],
+            selections: [{ emotionId: emotion.id, intensity: 4 }],
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      data: {
+        id,
+        note: null,
+        contextTags: ["home"],
+        selections: [{ intensity: 4 }],
+      },
+    });
+    expect(
+      (
+        await client.callTool({
           name: "mood_delete_check_in",
           arguments: { id },
         })
