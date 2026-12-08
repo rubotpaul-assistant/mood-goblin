@@ -9,7 +9,7 @@ import {
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const LOOPBACK_HOST = "127.0.0.1";
 const ALLOWED_METHODS = "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS";
-const ALLOWED_HEADERS = "Content-Type,X-Mood-Goblin-Client";
+const ALLOWED_HEADERS = "Content-Type,X-Mood-Goblin-Client,Idempotency-Key";
 
 export interface HttpServerOptions {
   allowedOrigins?: readonly string[];
@@ -118,9 +118,19 @@ function registerEmotionRoutes(
   });
   server.post("/api/emotions", async (request, reply) => {
     try {
+      const idempotencyKey = request.headers["idempotency-key"];
+      if (idempotencyKey !== undefined && typeof idempotencyKey !== "string") {
+        throw new ValidationError(
+          "Idempotency-Key must be a single header value.",
+          "idempotency_key",
+        );
+      }
+      const result = idempotencyKey
+        ? emotions.createIdempotent(request.body, idempotencyKey)
+        : { record: emotions.create(request.body), replayed: false };
       return reply.code(201).send({
         ok: true,
-        data: emotions.create(request.body),
+        data: { ...result.record, replayed: result.replayed },
       });
     } catch (error) {
       return sendDomainError(reply, error);

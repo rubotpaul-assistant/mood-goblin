@@ -85,6 +85,9 @@ describe("Mood Goblin HTTP security foundation", () => {
     expect(response.headers["access-control-allow-headers"]).toContain(
       "Content-Type",
     );
+    expect(response.headers["access-control-allow-headers"]).toContain(
+      "Idempotency-Key",
+    );
   });
 
   it("rejects originless mutations without the explicit local-client header", async () => {
@@ -176,6 +179,31 @@ describe("Mood Goblin HTTP security foundation", () => {
 
     const list = await server.inject({ method: "GET", url: "/api/emotions" });
     expect(list.json().data.items).toEqual([]);
+  });
+
+  it("replays emotion creation through the HTTP idempotency contract", async () => {
+    const server = makeServerWithEmotions();
+    const request = {
+      method: "POST" as const,
+      url: "/api/emotions",
+      headers: {
+        "x-mood-goblin-client": "local",
+        "idempotency-key": "create-grounded-1",
+      },
+      payload: { name: "Grounded" },
+    };
+
+    const first = await server.inject(request);
+    const replay = await server.inject(request);
+
+    expect(first.statusCode).toBe(201);
+    expect(first.json().data.replayed).toBe(false);
+    expect(replay.json().data).toEqual({
+      ...first.json().data,
+      replayed: true,
+    });
+    const list = await server.inject({ method: "GET", url: "/api/emotions" });
+    expect(list.json().data.items).toHaveLength(1);
   });
 
   it("maps duplicate emotion names and missing emotion IDs to domain errors", async () => {
