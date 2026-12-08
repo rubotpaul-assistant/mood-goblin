@@ -11,5 +11,6 @@ export * from "./persistence/check-in-repository.js";
 export * from "./persistence/reminder-repository.js";
 export * from "./persistence/reminder-occurrence-repository.js";
 export * from "./reminders/quiet-hours.js";
+export * from "./reminders/evaluate-schedule.js";
 export * from "./persistence/data-portability.js";
 export * from "./mcp/server.js";
