@@ -45,6 +45,7 @@ export class ReminderRepository {
     private readonly ids = () => randomUUID(),
   ) {
     this.#db = new DatabaseSync(path);
+    this.#db.exec("PRAGMA busy_timeout=5000");
     this.#db.exec(
       "CREATE TABLE IF NOT EXISTS reminder_schedules (id TEXT PRIMARY KEY, name TEXT NOT NULL, days_json TEXT NOT NULL, local_time TEXT NOT NULL, timezone TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), paused INTEGER NOT NULL CHECK(paused IN (0,1)), quiet_start TEXT, quiet_end TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;",
     );
