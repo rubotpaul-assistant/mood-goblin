@@ -15,7 +15,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --chmod=0444 gateway.py ./
 ENV NODE_ENV=production \
     WORKSHOP_PRODUCT=mood \
-    WORKSHOP_READ_TOOLS=mood_list_emotions,mood_get_check_in,mood_list_check_ins,mood_list_reminders \
+    WORKSHOP_READ_TOOLS=mood_list_emotions,mood_get_check_in,mood_list_check_ins,mood_summarize_range,mood_list_reminders \
     WORKSHOP_COMMAND="node /app/dist/mcp/workshop.js"
 # Railway mounts the persistent volume at runtime.
 CMD ["sh", "-ec", "mkdir -p /data && chown node:node /data && exec setpriv --reuid=node --regid=node --init-groups python3 /app/gateway.py"]

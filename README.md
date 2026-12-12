@@ -6,14 +6,15 @@ detail as you want. It keeps the observations. You decide what they mean.
 
 ## Make a check-in
 
+Try it with fictional entries on the [Workshop product page](https://geoffe-gallinger.com/workshop/mood-goblin/).
+
 Start with the emotion vocabulary and add a word if the one you want is
 missing. Select the emotions that fit, optionally give each an intensity, and
 use a note or context tag to remember what was happening. Each check-in keeps
 the names you chose even if the vocabulary changes later.
 
-The local data model uses SQLite. Its [summary logic](src/domain/summary.ts)
-describes the entries in a date range, including which emotions appeared
-together. A day without a check-in is simply a day without an observation.
+Ask for a summary over a date range in your time zone. It counts check-ins
+and shows which emotions appeared together. A day without a check-in is simply a day without an observation.
 
 ## Try the connector
 
