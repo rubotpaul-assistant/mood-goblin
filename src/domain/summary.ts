@@ -35,6 +35,7 @@ export function summarizeRange(
   timezone: string,
 ): MoodRangeSummary {
   try {
+    if (/^[+-]/.test(timezone)) throw new RangeError("Fixed offset");
     new Intl.DateTimeFormat("en", { timeZone: timezone });
   } catch {
     throw new ValidationError(
@@ -78,12 +79,12 @@ export function summarizeRange(
       }
   }
   const dates: string[] = [];
+  const lastLocalDay = new Date(
+    `${localDate(new Date(endDate.valueOf() - 1), timezone)}T00:00:00Z`,
+  );
   for (
-    let cursor = new Date(`${localDate(startDate, timezone)}T00:00:00Z`);
-    cursor <=
-    new Date(
-      `${localDate(new Date(endDate.valueOf() - 1), timezone)}T00:00:00Z`,
-    );
+    const cursor = new Date(`${localDate(startDate, timezone)}T00:00:00Z`);
+    cursor <= lastLocalDay;
     cursor.setUTCDate(cursor.getUTCDate() + 1)
   )
     dates.push(cursor.toISOString().slice(0, 10));

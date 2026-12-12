@@ -1,39 +1,27 @@
 # Mood Goblin acceptance checklist
 
-This checklist tracks the revised standalone product prompt. A box is checked only
-after the named behavior has an automated test and the recorded command passes.
+The original brief covers a local browser application and an MCP server. The hosted Workshop beta supplies the connector. This checklist distinguishes the tested workflows from the remaining local product work.
 
-## Foundation
+## Available and tested
 
-- [ ] SQLite migrations persist stable IDs, UTC timestamps, and IANA timezones.
-- [ ] Service validation is shared by HTTP and MCP and rejects unknown fields.
-- [ ] Idempotent writes are safe under retry and reject payload conflicts.
+- [x] SQLite persistence, stable IDs, UTC check-in timestamps, reminder IANA time zones and restart tests.
+- [x] Emotion creation, updates, archive, reactivation and historical check-in snapshots.
+- [x] Check-in create, read, update, delete, filters, and backdating.
+- [x] Durable caller-supplied retry keys on emotion, check-in and reminder creation. Identical retries return the original ID. Changed payloads conflict.
+- [x] Timezone range summaries with intensity denominators, co-occurrence counts and missing dates.
+- [x] Create, list, pause, edit and delete reminder schedules. Quiet-hour, DST, catch-up and occurrence deduplication library tests.
+- [x] Per-account stdio workflow rehearsal with separate SQLite stores and a fresh server process for each tool call.
+- [x] Loopback-only Fastify emotion API with origin checks and mutation protection.
+- [x] Local library operations for JSON/CSV export and confirmed full deletion.
 
-## Product workflows
+## Remaining product work
 
-- [ ] Emotion vocabulary supports create, update, archive, and historical snapshots.
-- [ ] Check-ins support atomic create, read, update, delete, filters, and backdating.
-- [ ] Range summaries handle timezone buckets, intensity denominators, co-occurrence,
-      and missing dates without interpretation.
-- [ ] Reminder schedules, quiet hours, DST, restart catch-up, and concurrent delivery
-      retries match the prompt.
-- [ ] JSON/CSV export and confirmed full deletion cover all personal entities.
+- [ ] Local browser UI, packaged loopback server entry point, and HTTP parity for check-ins, reminders and summaries.
+- [ ] Runnable in-app reminder delivery loop and visible inbox. The Workshop only stores schedules.
+- [ ] User-facing export, confirmed full deletion and end-to-end browser tests.
 
-## Surfaces and gates
+These items are tracked in [issue 26](https://github.com/rubotpaul-assistant/mood-goblin/issues/26).
 
-- [ ] Required UI screens persist through the shared service layer.
-- [ ] Every required `mood_*` MCP tool passes discovery, schema, and stdio transport tests.
-- [ ] HTTP binds to loopback, validates origins, and protects mutations.
-- [ ] Persistence-after-restart and browser workflows pass.
-- [ ] `npm run format:check`
-- [ ] `npm run lint`
-- [ ] `npm run typecheck`
-- [ ] `npm test`
-- [ ] `npm run test:e2e`
-- [ ] `npm run build`
-- [ ] Dependency and security checks pass.
+## Verification
 
-## Recorded outcomes
-
-No completion gates have passed yet. Initial repository baseline contained only a
-README and had no test or build command.
+Run `npm ci`, `npm run format:check`, `npm run lint`, `npm run type-check`, `npm run test:coverage` and `npm run test:workshop`. The last command builds the app and exercises the stdio transport. Run `python3 -B -m unittest discover -s tests -p test_workshop_transport.py` for the authenticated HTTP gateway contract with a fixture grant.

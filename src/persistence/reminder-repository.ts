@@ -1,3 +1,4 @@
+import { createWithReceipt, receiptSchema } from "./create-receipt.js";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -45,7 +46,9 @@ export class ReminderRepository {
     private readonly ids = () => randomUUID(),
   ) {
     this.#db = new DatabaseSync(path);
-    this.#db.exec("PRAGMA busy_timeout=5000");
+    this.#db.exec(
+      "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;" + receiptSchema,
+    );
     this.#db.exec(
       "CREATE TABLE IF NOT EXISTS reminder_schedules (id TEXT PRIMARY KEY, name TEXT NOT NULL, days_json TEXT NOT NULL, local_time TEXT NOT NULL, timezone TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), paused INTEGER NOT NULL CHECK(paused IN (0,1)), quiet_start TEXT, quiet_end TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;",
     );
@@ -53,33 +56,44 @@ export class ReminderRepository {
   close(): void {
     this.#db.close();
   }
-  create(value: unknown): ReminderSchedule {
+  create(value: unknown, key?: string): ReminderSchedule {
     const input = parseCreateReminder(value);
-    const now = this.clock().toISOString();
-    const schedule: ReminderSchedule = {
-      id: this.ids(),
-      ...input,
-      enabled: input.enabled ?? false,
-      paused: input.paused ?? false,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.#db
-      .prepare("INSERT INTO reminder_schedules VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-      .run(
-        schedule.id,
-        schedule.name,
-        JSON.stringify(schedule.daysOfWeek),
-        schedule.localTime,
-        schedule.timezone,
-        schedule.enabled ? 1 : 0,
-        schedule.paused ? 1 : 0,
-        schedule.quietHours?.start ?? null,
-        schedule.quietHours?.end ?? null,
-        now,
-        now,
-      );
-    return schedule;
+    return createWithReceipt(
+      this.#db,
+      "reminder.create",
+      key,
+      input,
+      () => {
+        const now = this.clock().toISOString();
+        const schedule: ReminderSchedule = {
+          id: this.ids(),
+          ...input,
+          enabled: input.enabled ?? false,
+          paused: input.paused ?? false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.#db
+          .prepare(
+            "INSERT INTO reminder_schedules VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+          )
+          .run(
+            schedule.id,
+            schedule.name,
+            JSON.stringify(schedule.daysOfWeek),
+            schedule.localTime,
+            schedule.timezone,
+            schedule.enabled ? 1 : 0,
+            schedule.paused ? 1 : 0,
+            schedule.quietHours?.start ?? null,
+            schedule.quietHours?.end ?? null,
+            now,
+            now,
+          );
+        return schedule;
+      },
+      (id) => this.get(id),
+    ).record;
   }
   list(): readonly ReminderSchedule[] {
     return (

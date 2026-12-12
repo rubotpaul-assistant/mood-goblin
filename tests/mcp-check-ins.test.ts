@@ -43,10 +43,73 @@ describe("check-in MCP tools", () => {
       arguments: {
         occurredAt: "2026-12-01T12:00:00-08:00",
         source: "spontaneous",
+        idempotency_key: "observation",
         selections: [{ emotionId: emotion.id, intensity: 0 }],
       },
     });
     const id = (created.structuredContent as { data: { id: string } }).data.id;
+    const retry = {
+      occurredAt: "2026-12-01T20:00:00Z",
+      source: "spontaneous",
+      idempotency_key: "observation",
+      selections: [{ emotionId: emotion.id, intensity: 0 }],
+    };
+    expect(
+      (
+        await client.callTool({
+          name: "mood_create_check_in",
+          arguments: retry,
+        })
+      ).structuredContent,
+    ).toMatchObject({ ok: true, data: { id } });
+    expect(
+      (
+        await client.callTool({
+          name: "mood_create_check_in",
+          arguments: { ...retry, note: "changed" },
+        })
+      ).structuredContent,
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const summary = {
+      start: "2026-12-01T00:00:00Z",
+      end: "2026-12-03T00:00:00Z",
+      timezone: "UTC",
+    };
+    expect(
+      (
+        await client.callTool({
+          name: "mood_summarize_range",
+          arguments: summary,
+        })
+      ).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      data: {
+        checkInCount: 1,
+        meanIntensity: 0,
+        recordedIntensityCount: 1,
+        observedLocalDates: ["2026-12-01"],
+        missingLocalDates: ["2026-12-02"],
+      },
+    });
+    for (const [patch, field] of [
+      [{ end: summary.start }, "start"],
+      [{ timezone: "invalid-zone" }, "timezone"],
+      [{ timezone: "+01:00" }, "timezone"],
+      [{ end: "2030-01-01T00:00:00Z" }, "end"],
+    ] as const) {
+      expect(
+        (
+          await client.callTool({
+            name: "mood_summarize_range",
+            arguments: { ...summary, ...patch },
+          })
+        ).structuredContent,
+      ).toMatchObject({
+        ok: false,
+        error: { code: "VALIDATION_ERROR", field },
+      });
+    }
     expect(created.structuredContent).toMatchObject({
       ok: true,
       data: { occurredAt: "2026-12-01T20:00:00.000Z" },
