@@ -1,18 +1,34 @@
 # Mood Goblin
 
-Mood Goblin records emotional check-ins and reports descriptive statistics.
-Test the hosted MCP connector from the [Workshop product page](https://geoffe-gallinger.com/workshop/mood-goblin/). The beta uses per-account Railway storage. Use fictional check-ins for testing.
+“Excited” and “uneasy” can both describe the same afternoon. Mood Goblin lets
+you record them together, in your own vocabulary, with as much or as little
+detail as you want. It keeps the observations. You decide what they mean.
 
-## Try a check-in
+## Make a check-in
 
-1. List your emotions. A new account starts empty. Create an emotion such as “Curious” and save its ID from the response.
-2. Record a spontaneous check-in with that ID, a timestamp with an explicit offset, and an optional 0–4 intensity. Supply an idempotency key for each create and reuse it if the same request is retried.
-3. Ask for a summary with a start, an exclusive end and an IANA time zone. It counts check-ins, selections and pairs, gives the average of recorded intensities, and lists observed and missing local dates. Each request covers up to 366 days. Archiving an emotion retains the name recorded on earlier check-ins.
+Try it with fictional entries on the [Workshop product page](https://geoffe-gallinger.com/workshop/mood-goblin/).
 
-The 14 tools cover emotion vocabulary, check-ins, range summaries and reminder schedules. Schedules start disabled. Hosted testers can create, list, edit and delete schedules. Reminder delivery and a browser inbox are still in development.
+Start with the emotion vocabulary and add a word if the one you want is
+missing. Select the emotions that fit, optionally give each an intensity, and
+use a note or context tag to remember what was happening. Each check-in keeps
+the names you chose even if the vocabulary changes later.
 
-## Run the MCP server locally
+Ask for a summary over a date range in your time zone. It counts check-ins
+and shows which emotions appeared together. A day without a check-in is simply a day without an observation.
 
-Use Node.js 22.13 or newer, install dependencies with `npm ci`, and run `npm run build`. Start `node dist/mcp/workshop.js` in a stdio MCP client with `WORKSHOP_DATA_DIR` set to an existing absolute directory you own. The server stores your records in `mood.sqlite` there.
+## Try the connector
 
-The loopback HTTP module covers emotion CRUD. The summary, reminder delivery and file export services can also be exercised by the repository tests. The original local browser UI, broader HTTP API and portability workflows are tracked in [issue 26](https://github.com/rubotpaul-assistant/mood-goblin/issues/26).
+From the repository root with a supported Node.js runtime and npm installed:
+
+```sh
+npm ci
+npm run test:workshop
+```
+
+The smoke test builds the TypeScript server and exercises the Workshop
+connector over standard input and output. For a local MCP client, build with
+`npm run build`, create a private directory for your data, set
+`WORKSHOP_DATA_DIR` to its absolute path, and launch
+`node dist/mcp/workshop.js` from the repository root. Ask the client to list
+your emotion vocabulary for a first read. The
+[MCP implementation](src/mcp/server.ts) defines the available tools.
