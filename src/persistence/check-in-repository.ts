@@ -40,6 +40,7 @@ export class CheckInRepository {
     private readonly ids = () => randomUUID(),
   ) {
     this.#db = new DatabaseSync(path);
+    this.#db.exec("PRAGMA busy_timeout=5000");
     this.#db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS check_ins (id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('spontaneous','reminder')), reminder_occurrence_id TEXT, note TEXT, context_tags_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS check_in_selections (check_in_id TEXT NOT NULL REFERENCES check_ins(id) ON DELETE CASCADE, emotion_id TEXT NOT NULL REFERENCES emotions(id), emotion_name TEXT NOT NULL, intensity INTEGER CHECK(intensity BETWEEN 0 AND 4), PRIMARY KEY(check_in_id, emotion_id)) STRICT;",
     );

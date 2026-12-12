@@ -56,6 +56,7 @@ export class EmotionRepository {
     private readonly ids = () => randomUUID(),
   ) {
     this.#db = new DatabaseSync(path);
+    this.#db.exec("PRAGMA busy_timeout=5000");
     this.#db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS emotions (id TEXT PRIMARY KEY, name TEXT NOT NULL, canonical_name TEXT NOT NULL UNIQUE, description TEXT, color TEXT, icon TEXT, aliases_json TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS idempotency_receipts (owner TEXT NOT NULL, operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, payload_hash TEXT NOT NULL, record_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(owner, operation, idempotency_key)) STRICT;",
     );
