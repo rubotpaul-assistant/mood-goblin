@@ -1,3 +1,5 @@
+import { createWithReceipt, receiptSchema } from "./create-receipt.js";
+import { ValidationError } from "../domain/emotion.js";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -40,7 +42,7 @@ export class CheckInRepository {
     private readonly ids = () => randomUUID(),
   ) {
     this.#db = new DatabaseSync(path);
-    this.#db.exec("PRAGMA busy_timeout=5000");
+    this.#db.exec("PRAGMA busy_timeout=5000;" + receiptSchema);
     this.#db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS check_ins (id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('spontaneous','reminder')), reminder_occurrence_id TEXT, note TEXT, context_tags_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS check_in_selections (check_in_id TEXT NOT NULL REFERENCES check_ins(id) ON DELETE CASCADE, emotion_id TEXT NOT NULL REFERENCES emotions(id), emotion_name TEXT NOT NULL, intensity INTEGER CHECK(intensity BETWEEN 0 AND 4), PRIMARY KEY(check_in_id, emotion_id)) STRICT;",
     );
@@ -54,59 +56,64 @@ export class CheckInRepository {
    * snapshots. The emotion schema must already exist in the same database.
    * Throws `ValidationError`, `NotFoundError`, or an archived-emotion error.
    */
-  create(value: unknown): CheckIn {
+  create(value: unknown, key?: string): CheckIn {
     const input = parseCheckIn(value);
-    const id = this.ids();
-    const now = this.clock().toISOString();
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
-      const selections = input.selections.map((selection) => {
-        const emotion = this.#db
-          .prepare("SELECT name, active FROM emotions WHERE id=?")
-          .get(selection.emotionId) as
-          { name: string; active: number } | undefined;
-        if (!emotion) throw new NotFoundError("Emotion not found.");
-        if (emotion.active !== 1)
-          throw new Error("Archived emotions cannot be selected.");
-        return { ...selection, emotionName: emotion.name };
-      });
-      this.#db
-        .prepare("INSERT INTO check_ins VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(
-          id,
-          input.occurredAt,
-          input.source,
-          input.reminderOccurrenceId,
-          input.note,
-          JSON.stringify(input.contextTags),
-          now,
-          now,
+    return createWithReceipt(
+      this.#db,
+      "check_in.create",
+      key,
+      input,
+      () => {
+        const id = this.ids();
+        const now = this.clock().toISOString();
+        const selections = input.selections.map((selection) => {
+          const emotion = this.#db
+            .prepare("SELECT name, active FROM emotions WHERE id=?")
+            .get(selection.emotionId) as
+            { name: string; active: number } | undefined;
+          if (!emotion) throw new NotFoundError("Emotion not found.");
+          if (emotion.active !== 1)
+            throw new ValidationError(
+              "Archived emotions cannot be selected.",
+              "selections",
+            );
+          return { ...selection, emotionName: emotion.name };
+        });
+        this.#db
+          .prepare("INSERT INTO check_ins VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(
+            id,
+            input.occurredAt,
+            input.source,
+            input.reminderOccurrenceId,
+            input.note,
+            JSON.stringify(input.contextTags),
+            now,
+            now,
+          );
+        const statement = this.#db.prepare(
+          "INSERT INTO check_in_selections VALUES (?, ?, ?, ?)",
         );
-      const statement = this.#db.prepare(
-        "INSERT INTO check_in_selections VALUES (?, ?, ?, ?)",
-      );
-      selections.forEach((selection) =>
-        statement.run(
-          id,
-          selection.emotionId,
-          selection.emotionName,
-          selection.intensity,
-        ),
-      );
-      this.#db.exec("COMMIT");
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
-    return this.get(id);
+        selections.forEach((selection) =>
+          statement.run(
+            id,
+            selection.emotionId,
+            selection.emotionName,
+            selection.intensity,
+          ),
+        );
+        return this.get(id);
+      },
+      (id) => this.get(id),
+    ).record;
   }
   /** Atomically replaces the editable fields and selections of a check-in. */
   update(id: string, value: unknown): CheckIn {
     const input = parseCheckIn(value);
-    const existing = this.get(id);
     const now = this.clock().toISOString();
     this.#db.exec("BEGIN IMMEDIATE");
     try {
+      const existing = this.get(id);
       const selections = input.selections.map((selection) => {
         const emotion = this.#db
           .prepare("SELECT name, active FROM emotions WHERE id=?")
@@ -117,7 +124,10 @@ export class CheckInRepository {
           (item) => item.emotionId === selection.emotionId,
         );
         if (emotion.active !== 1 && previous === undefined)
-          throw new Error("Archived emotions cannot be newly selected.");
+          throw new ValidationError(
+            "Archived emotions cannot be newly selected.",
+            "selections",
+          );
         return {
           ...selection,
           emotionName: previous?.emotionName ?? emotion.name,
@@ -192,16 +202,26 @@ export class CheckInRepository {
     const end = filter.end
       ? normalizeIsoDateTime(filter.end, "end")
       : undefined;
+    if (start !== undefined && end !== undefined && start >= end)
+      throw new ValidationError(
+        "start and end must define a nonempty range.",
+        "start",
+      );
     const rows = this.#db
-      .prepare("SELECT id FROM check_ins ORDER BY occurred_at DESC, id ASC")
-      .all() as unknown as { id: string }[];
+      .prepare(
+        "SELECT id FROM check_ins WHERE (? IS NULL OR occurred_at >= ?) AND (? IS NULL OR occurred_at < ?) ORDER BY occurred_at DESC, id ASC",
+      )
+      .all(
+        start ?? null,
+        start ?? null,
+        end ?? null,
+        end ?? null,
+      ) as unknown as { id: string }[];
     const emotionIds = new Set(filter.emotionIds ?? []);
     const contextTags = new Set(filter.contextTags ?? []);
     return rows
       .map(({ id }) => this.get(id))
       .filter((item) => {
-        if (start !== undefined && item.occurredAt < start) return false;
-        if (end !== undefined && item.occurredAt >= end) return false;
         if (filter.source !== undefined && item.source !== filter.source)
           return false;
         if (

@@ -1,3 +1,6 @@
+import { summarizeRange } from "../domain/summary.js";
+import { normalizeIsoDateTime } from "../domain/check-in.js";
+import { ValidationError } from "../domain/emotion.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
@@ -21,19 +24,25 @@ const failure = (error: unknown) => {
       ? "CONFLICT"
       : error instanceof NotFoundError
         ? "NOT_FOUND"
-        : "VALIDATION_ERROR";
-  const message = error instanceof Error ? error.message : "Invalid request.";
+        : error instanceof ValidationError || error instanceof TypeError
+          ? "VALIDATION_ERROR"
+          : "INTEGRATION_UNAVAILABLE";
+  const field = error instanceof ValidationError ? error.field : null;
+  const message =
+    code !== "INTEGRATION_UNAVAILABLE" && error instanceof Error
+      ? error.message
+      : "The data store could not complete this request.";
   return {
     content: [
       {
         type: "text" as const,
         text: JSON.stringify({
           ok: false,
-          error: { code, message, field: null },
+          error: { code, message, field },
         }),
       },
     ],
-    structuredContent: { ok: false, error: { code, message, field: null } },
+    structuredContent: { ok: false, error: { code, message, field } },
     isError: true,
   };
 };
@@ -49,11 +58,13 @@ export function createMoodMcpServer(
     "mood_list_emotions",
     {
       description: "List emotion vocabulary in canonical name order.",
-      inputSchema: {
-        include_archived: z.boolean().default(false),
-        limit: z.number().int().min(1).max(100).default(50),
-        cursor: z.string().optional(),
-      },
+      inputSchema: z
+        .object({
+          include_archived: z.boolean().default(false),
+          limit: z.number().int().min(1).max(100).default(50),
+          cursor: z.string().optional(),
+        })
+        .strict(),
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
     async ({ include_archived, limit, cursor }) => {
@@ -62,7 +73,8 @@ export function createMoodMcpServer(
         const start = cursor
           ? all.findIndex((item) => item.id === cursor) + 1
           : 0;
-        if (cursor && start === 0) throw new Error("Cursor is not valid.");
+        if (cursor && start === 0)
+          throw new ValidationError("Cursor is not valid.", "cursor");
         const items = all.slice(start, start + limit);
         const nextCursor =
           start + limit < all.length ? items[items.length - 1]?.id : null;
@@ -130,7 +142,7 @@ export function createMoodMcpServer(
     "mood_archive_emotion",
     {
       description: "Archive an emotion while preserving historical selections.",
-      inputSchema: { id: z.string().min(1) },
+      inputSchema: z.object({ id: z.string().min(1) }).strict(),
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -156,9 +168,10 @@ export function createMoodMcpServer(
       "mood_create_check_in",
       {
         description:
-          "Atomically record a mood check-in and emotion selections.",
+          "Record a mood check-in with selected emotion IDs from mood_list_emotions. Reuse idempotency_key to retry safely.",
         inputSchema: z
           .object({
+            idempotency_key: z.string().min(1).max(200).optional(),
             occurredAt: z.string(),
             source: z.enum(["spontaneous", "reminder"]),
             reminderOccurrenceId: z.string().nullable().optional(),
@@ -169,9 +182,9 @@ export function createMoodMcpServer(
           .strict(),
         annotations: { readOnlyHint: false, idempotentHint: false },
       },
-      async (input) => {
+      async ({ idempotency_key, ...input }) => {
         try {
-          return success(checkIns.create(input));
+          return success(checkIns.create(input, idempotency_key));
         } catch (error) {
           return failure(error);
         }
@@ -222,7 +235,8 @@ export function createMoodMcpServer(
           const start = cursor
             ? all.findIndex((item) => item.id === cursor) + 1
             : 0;
-          if (cursor && start === 0) throw new Error("Cursor is not valid.");
+          if (cursor && start === 0)
+            throw new ValidationError("Cursor is not valid.", "cursor");
           const items = all.slice(start, start + limit);
           return success({
             items,
@@ -231,6 +245,38 @@ export function createMoodMcpServer(
                 ? (items[items.length - 1]?.id ?? null)
                 : null,
           });
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
+      "mood_summarize_range",
+      {
+        description:
+          "Count check-ins and emotion selections, co-occurrences, mean recorded intensity, and observed and missing local dates. Supply timestamps with offsets. The start is inclusive and end exclusive. Request up to 366 days at a time.",
+        inputSchema: z
+          .object({ start: z.string(), end: z.string(), timezone: z.string() })
+          .strict(),
+        annotations: { readOnlyHint: true, idempotentHint: true },
+      },
+      async ({ start, end, timezone }) => {
+        try {
+          const startUtc = normalizeIsoDateTime(start, "start");
+          const endUtc = normalizeIsoDateTime(end, "end");
+          if (Date.parse(endUtc) - Date.parse(startUtc) > 366 * 86400000)
+            throw new ValidationError(
+              "Request at most 366 days per summary.",
+              "end",
+            );
+          return success(
+            summarizeRange(
+              checkIns.list({ start: startUtc, end: endUtc }),
+              startUtc,
+              endUtc,
+              timezone,
+            ),
+          );
         } catch (error) {
           return failure(error);
         }
@@ -300,13 +346,19 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_create_reminder",
       {
-        description: "Create a persisted local reminder schedule.",
-        inputSchema: z.object(reminderFields).strict(),
+        description:
+          "Save a reminder schedule (Sunday=0, Saturday=6; localTime is HH:MM). Schedules start disabled. The Workshop stores schedules only; it does not send notifications. Reuse idempotency_key when retrying.",
+        inputSchema: z
+          .object({
+            ...reminderFields,
+            idempotency_key: z.string().min(1).max(200).optional(),
+          })
+          .strict(),
         annotations: { readOnlyHint: false, idempotentHint: false },
       },
-      async (input) => {
+      async ({ idempotency_key, ...input }) => {
         try {
-          return success(reminders.create(input));
+          return success(reminders.create(input, idempotency_key));
         } catch (error) {
           return failure(error);
         }
@@ -345,7 +397,13 @@ export function createMoodMcpServer(
         inputSchema: z.object({}).strict(),
         annotations: { readOnlyHint: true, idempotentHint: true },
       },
-      async () => success({ items: reminders.list(), next_cursor: null }),
+      async () => {
+        try {
+          return success({ items: reminders.list(), next_cursor: null });
+        } catch (error) {
+          return failure(error);
+        }
+      },
     );
     server.registerTool(
       "mood_delete_reminder",

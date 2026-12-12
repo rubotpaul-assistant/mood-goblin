@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
   canonicalEmotionName,
@@ -7,10 +7,13 @@ import {
   parseUpdateEmotion,
 } from "../domain/emotion.js";
 
-/** Raised when a write violates a repository uniqueness constraint. */
-export class ConflictError extends Error {
-  readonly code = "CONFLICT";
-}
+import {
+  ConflictError,
+  createWithReceipt,
+  receiptSchema,
+  type IdempotentResult,
+} from "./create-receipt.js";
+export { ConflictError, type IdempotentResult } from "./create-receipt.js";
 /** Raised when an emotion identifier does not exist. */
 export class NotFoundError extends Error {
   readonly code = "NOT_FOUND";
@@ -26,8 +29,6 @@ type EmotionRow = {
   created_at: string;
   updated_at: string;
 };
-type IdempotencyRow = { payload_hash: string; record_id: string };
-export type IdempotentResult<T> = { record: T; replayed: boolean };
 const fromRow = (row: EmotionRow): Emotion => ({
   id: row.id,
   name: row.name,
@@ -58,7 +59,8 @@ export class EmotionRepository {
     this.#db = new DatabaseSync(path);
     this.#db.exec("PRAGMA busy_timeout=5000");
     this.#db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS emotions (id TEXT PRIMARY KEY, name TEXT NOT NULL, canonical_name TEXT NOT NULL UNIQUE, description TEXT, color TEXT, icon TEXT, aliases_json TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS idempotency_receipts (owner TEXT NOT NULL, operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, payload_hash TEXT NOT NULL, record_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(owner, operation, idempotency_key)) STRICT;",
+      "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS emotions (id TEXT PRIMARY KEY, name TEXT NOT NULL, canonical_name TEXT NOT NULL UNIQUE, description TEXT, color TEXT, icon TEXT, aliases_json TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;" +
+        receiptSchema,
     );
   }
   /** Closes the underlying SQLite connection. */
@@ -101,50 +103,16 @@ export class EmotionRepository {
     idempotencyKey: string,
     owner = "local",
   ): IdempotentResult<Emotion> {
-    if (!idempotencyKey.trim() || idempotencyKey.length > 200) {
-      throw new ConflictError(
-        "Provide a non-empty idempotency key up to 200 characters.",
-      );
-    }
     const input = parseCreateEmotion(value);
-    const payloadHash = createHash("sha256")
-      .update(JSON.stringify(input))
-      .digest("hex");
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
-      const existing = this.#db
-        .prepare(
-          "SELECT payload_hash, record_id FROM idempotency_receipts WHERE owner=? AND operation='emotion.create' AND idempotency_key=?",
-        )
-        .get(owner, idempotencyKey) as IdempotencyRow | undefined;
-      if (existing) {
-        if (existing.payload_hash !== payloadHash) {
-          throw new ConflictError(
-            "This idempotency key was already used with different input. Use a new key.",
-          );
-        }
-        const record = this.get(existing.record_id);
-        this.#db.exec("COMMIT");
-        return { record, replayed: true };
-      }
-      const record = this.create(input);
-      this.#db
-        .prepare(
-          "INSERT INTO idempotency_receipts VALUES (?, 'emotion.create', ?, ?, ?, ?)",
-        )
-        .run(
-          owner,
-          idempotencyKey,
-          payloadHash,
-          record.id,
-          this.clock().toISOString(),
-        );
-      this.#db.exec("COMMIT");
-      return { record, replayed: false };
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
+    return createWithReceipt(
+      this.#db,
+      "emotion.create",
+      idempotencyKey,
+      input,
+      () => this.create(input),
+      (id) => this.get(id),
+      owner,
+    );
   }
   /** Returns an emotion by identifier, including archived emotions. */
   get(id: string): Emotion {

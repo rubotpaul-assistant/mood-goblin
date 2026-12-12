@@ -52,6 +52,10 @@ describe("ReminderOccurrenceRepository", () => {
     });
     expect(second).toEqual({ occurrence: first.occurrence, replayed: true });
     expect(repository.get(first.occurrence.id)).toEqual(first.occurrence);
+    const schedules = new ReminderRepository(path);
+    schedules.delete("schedule");
+    expect(repository.get(first.occurrence.id)).toBeNull();
+    schedules.close();
     repository.close();
   });
 

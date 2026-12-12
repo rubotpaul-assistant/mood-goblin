@@ -31,15 +31,22 @@ describe("reminder MCP tools", () => {
       server.connect(serverTransport),
       client.connect(clientTransport),
     ]);
-    const created = await client.callTool({
-      name: "mood_create_reminder",
-      arguments: {
-        name: "Evening",
-        daysOfWeek: [1, 3],
-        localTime: "20:00",
-        timezone: "America/Los_Angeles",
-      },
-    });
+    const schedule = {
+      name: "Evening",
+      daysOfWeek: [1, 3],
+      localTime: "20:00",
+      timezone: "America/Los_Angeles",
+      idempotency_key: "evening",
+    };
+    const create = (args: typeof schedule) =>
+      client.callTool({ name: "mood_create_reminder", arguments: args });
+    const created = await create(schedule);
+    expect((await create(schedule)).structuredContent).toEqual(
+      created.structuredContent,
+    );
+    expect(
+      (await create({ ...schedule, name: "Changed" })).structuredContent,
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(created.structuredContent).toMatchObject({
       ok: true,
       data: { id: "r1", enabled: false },
