@@ -33,6 +33,18 @@ describe("primary feelings", () => {
     for (const word of words) expect(primaryFeeling(word)).toBe(primary);
   });
 
+  it.each([
+    ["Frustration", "Angry"],
+    ["Guilt", "Sad"],
+    ["Worry", "Afraid"],
+    ["Relief", "Calm"],
+    ["Gratitude", "Happy"],
+    ["Confusion", "Surprised"],
+    ["Exhaustion", "Tired"],
+  ])("knows the noun %s too", (word, primary) => {
+    expect(primaryFeeling(word)).toBe(primary);
+  });
+
   it("ignores case and outer spaces", () => {
     expect(primaryFeeling("  FuRiOuS ")).toBe("Angry");
   });

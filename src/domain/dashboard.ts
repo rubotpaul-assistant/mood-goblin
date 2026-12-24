@@ -68,14 +68,17 @@ const mostFirst = (left: FeelingCount, right: FeelingCount): number =>
 
 function countPrimaries(
   checkIns: readonly DashboardCheckIn[],
-  emotions: readonly Pick<Emotion, "id" | "aliases">[],
+  emotions: readonly Pick<Emotion, "id" | "name" | "aliases">[],
 ): PrimaryCount[] {
-  const aliases = new Map(emotions.map((item) => [item.id, item.aliases]));
+  // After a rename the current name still helps to group older check-ins.
+  const otherNames = new Map(
+    emotions.map((item) => [item.id, [...item.aliases, item.name]]),
+  );
   const groups = new Map<PrimaryFeeling, Map<string, FeelingCount>>();
   for (const { emotionId, emotionName } of checkIns.flatMap(
     (checkIn) => checkIn.selections,
   )) {
-    const primary = primaryFeeling(emotionName, aliases.get(emotionId));
+    const primary = primaryFeeling(emotionName, otherNames.get(emotionId));
     const shades = groups.get(primary) ?? new Map<string, FeelingCount>();
     const key = canonicalEmotionName(emotionName);
     const shade = shades.get(key) ?? { name: emotionName, count: 0 };
@@ -101,12 +104,12 @@ function countPrimaries(
 /**
  * Counts the check-ins it is given, grouped by feeling, for the card to draw.
  *
- * `emotions` supplies aliases, so pass archived ones too. Shades keep the name
+ * `emotions` supplies aliases and current names, so pass archived ones too. Shades keep the name
  * saved with each check-in. Nothing here interprets the counts.
  */
 export function moodDashboard(
   checkIns: readonly DashboardCheckIn[],
-  emotions: readonly Pick<Emotion, "id" | "aliases">[],
+  emotions: readonly Pick<Emotion, "id" | "name" | "aliases">[],
 ): MoodDashboard {
   const total = checkIns.length;
   const wheel = countPrimaries(checkIns, emotions);

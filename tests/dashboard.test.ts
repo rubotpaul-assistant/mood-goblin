@@ -95,7 +95,7 @@ describe("mood dashboard", () => {
   it("uses aliases, and sorts words it doesn't know under Other", () => {
     const dashboard = moodDashboard(
       [checkIn("Wobbly", "Spacious")],
-      [{ id: "wobbly", aliases: ["nervous"] }],
+      [{ id: "wobbly", name: "Wobbly", aliases: ["nervous"] }],
     );
     expect(dashboard.wheel).toEqual([
       { name: "Afraid", count: 1, shades: [{ name: "Wobbly", count: 1 }] },
@@ -104,6 +104,13 @@ describe("mood dashboard", () => {
     expect(dashboard.bubbles.map(({ glyph }) => glyph)).toEqual([
       "afraid",
       "other",
+    ]);
+  });
+
+  it("keeps a renamed emotion's older check-ins under the same primary", () => {
+    const renamed = [{ id: "wobbly", name: "Nervous", aliases: [] }];
+    expect(moodDashboard([checkIn("Wobbly")], renamed).wheel).toEqual([
+      { name: "Afraid", count: 1, shades: [{ name: "Wobbly", count: 1 }] },
     ]);
   });
 
