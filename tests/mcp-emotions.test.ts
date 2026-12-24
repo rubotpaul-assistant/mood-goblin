@@ -11,6 +11,37 @@ describe("emotion MCP tools", () => {
     resources.length = 0;
   });
 
+  it("introduces itself with an icon Claude can use and titled tools", async () => {
+    const repository = new EmotionRepository(":memory:");
+    const server = createMoodMcpServer(repository);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    resources.push(client, server, repository);
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    const info = client.getServerVersion()!;
+    expect(info.title).toBe("Mood Goblin");
+    expect(info.description).toBeTruthy();
+    expect(client.getInstructions()).toContain("Mood Goblin");
+    // Claude's limits: one inline PNG, 64 to 128 px, under 10 KB, in a serverInfo
+    // under about 16,000 characters.
+    const [icon] = info.icons!;
+    const png = Buffer.from(
+      icon!.src.replace("data:image/png;base64,", ""),
+      "base64",
+    );
+    expect(png.subarray(1, 4).toString()).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([128, 128]);
+    expect(png.length).toBeLessThan(10_000);
+    expect(JSON.stringify(info).length).toBeLessThan(16_000);
+    const { tools } = await client.listTools();
+    expect(tools.filter((tool) => !tool.title)).toEqual([]);
+  });
+
   it("discovers and calls the full emotion lifecycle over MCP transport", async () => {
     const repository = new EmotionRepository(":memory:");
     const server = createMoodMcpServer(repository);

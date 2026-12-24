@@ -10,6 +10,7 @@ import {
 } from "../persistence/emotion-repository.js";
 import { CheckInRepository } from "../persistence/check-in-repository.js";
 import { ReminderRepository } from "../persistence/reminder-repository.js";
+import { identity, instructions } from "./identity.js";
 
 const success = (data: unknown) => ({
   content: [
@@ -53,10 +54,14 @@ export function createMoodMcpServer(
   checkIns?: CheckInRepository,
   reminders?: ReminderRepository,
 ): McpServer {
-  const server = new McpServer({ name: "mood-goblin", version: "0.1.0" });
+  const server = new McpServer(
+    { name: "mood-goblin", version: "0.1.0", ...identity },
+    { instructions },
+  );
   server.registerTool(
     "mood_list_emotions",
     {
+      title: "List emotions",
       description: "List emotion vocabulary in canonical name order.",
       inputSchema: z
         .object({
@@ -87,7 +92,8 @@ export function createMoodMcpServer(
   server.registerTool(
     "mood_create_emotion",
     {
-      description: "Create a custom emotion in the local vocabulary.",
+      title: "Add an emotion",
+      description: "Add a word to your emotion vocabulary.",
       inputSchema: z
         .object({
           name: z.string(),
@@ -98,7 +104,11 @@ export function createMoodMcpServer(
           idempotency_key: z.string().min(1).max(200),
         })
         .strict(),
-      annotations: { readOnlyHint: false, idempotentHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
     },
     async ({ idempotency_key, ...input }) => {
       try {
@@ -126,6 +136,7 @@ export function createMoodMcpServer(
   server.registerTool(
     "mood_update_emotion",
     {
+      title: "Edit an emotion",
       description: "Update or reactivate an emotion.",
       inputSchema: patchSchema,
       annotations: { readOnlyHint: false, idempotentHint: true },
@@ -141,6 +152,7 @@ export function createMoodMcpServer(
   server.registerTool(
     "mood_archive_emotion",
     {
+      title: "Archive an emotion",
       description: "Archive an emotion while preserving historical selections.",
       inputSchema: z.object({ id: z.string().min(1) }).strict(),
       annotations: {
@@ -167,6 +179,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_create_check_in",
       {
+        title: "Record a check-in",
         description:
           "Record a mood check-in with selected emotion IDs from mood_list_emotions. Reuse idempotency_key to retry safely.",
         inputSchema: z
@@ -180,7 +193,11 @@ export function createMoodMcpServer(
             selections: z.array(selection).min(1),
           })
           .strict(),
-        annotations: { readOnlyHint: false, idempotentHint: false },
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+        },
       },
       async ({ idempotency_key, ...input }) => {
         try {
@@ -193,6 +210,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_get_check_in",
       {
+        title: "Open a check-in",
         description: "Retrieve one mood check-in by stable ID.",
         inputSchema: z.object({ id: z.string().min(1) }).strict(),
         annotations: { readOnlyHint: true, idempotentHint: true },
@@ -208,6 +226,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_list_check_ins",
       {
+        title: "Browse check-ins",
         description:
           "List check-ins newest-first, filtered by an inclusive start, exclusive end, emotion, source, or context tag.",
         inputSchema: z
@@ -253,6 +272,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_summarize_range",
       {
+        title: "Summarize a date range",
         description:
           "Count check-ins and emotion selections, co-occurrences, mean recorded intensity, and observed and missing local dates. Supply timestamps with offsets. The start is inclusive and end exclusive. Request up to 366 days at a time.",
         inputSchema: z
@@ -285,6 +305,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_update_check_in",
       {
+        title: "Edit a check-in",
         description:
           "Replace the editable fields and selections of a mood check-in atomically.",
         inputSchema: z
@@ -311,6 +332,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_delete_check_in",
       {
+        title: "Delete a check-in",
         description: "Permanently delete a mood check-in and its selections.",
         inputSchema: z.object({ id: z.string().min(1) }).strict(),
         annotations: {
@@ -346,6 +368,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_create_reminder",
       {
+        title: "Save a reminder schedule",
         description:
           "Save a reminder schedule (Sunday=0, Saturday=6; localTime is HH:MM). Schedules start disabled. The Workshop stores schedules only; it does not send notifications. Reuse idempotency_key when retrying.",
         inputSchema: z
@@ -354,7 +377,11 @@ export function createMoodMcpServer(
             idempotency_key: z.string().min(1).max(200).optional(),
           })
           .strict(),
-        annotations: { readOnlyHint: false, idempotentHint: false },
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+        },
       },
       async ({ idempotency_key, ...input }) => {
         try {
@@ -367,6 +394,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_update_reminder",
       {
+        title: "Change a reminder schedule",
         description: "Patch a reminder schedule, including pause state.",
         inputSchema: z
           .object({
@@ -393,6 +421,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_list_reminders",
       {
+        title: "List reminder schedules",
         description: "List reminder schedules in stable creation order.",
         inputSchema: z.object({}).strict(),
         annotations: { readOnlyHint: true, idempotentHint: true },
@@ -408,6 +437,7 @@ export function createMoodMcpServer(
     server.registerTool(
       "mood_delete_reminder",
       {
+        title: "Delete a reminder schedule",
         description: "Permanently delete a reminder schedule.",
         inputSchema: z.object({ id: z.string().min(1) }).strict(),
         annotations: {
