@@ -66,7 +66,8 @@ const shorten = (name: string): string => {
 const mostFirst = (left: FeelingCount, right: FeelingCount): number =>
   right.count - left.count || left.name.localeCompare(right.name, "en-US");
 
-function countPrimaries(
+/** Groups check-ins into primary feelings and their shades, in wheel order. */
+export function countPrimaries(
   checkIns: readonly DashboardCheckIn[],
   emotions: readonly Pick<Emotion, "id" | "name" | "aliases">[],
 ): PrimaryCount[] {

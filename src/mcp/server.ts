@@ -3,6 +3,7 @@ import {
   dashboardSummary,
   moodDashboard,
 } from "../domain/dashboard.js";
+import { moodHistory } from "../domain/history.js";
 import { summarizeRange } from "../domain/summary.js";
 import { normalizeIsoDateTime } from "../domain/check-in.js";
 import { ValidationError } from "../domain/emotion.js";
@@ -19,6 +20,8 @@ import {
   DASHBOARD_DESCRIPTION,
   DASHBOARD_MIME_TYPE,
   DASHBOARD_URI,
+  HISTORY_DESCRIPTION,
+  HISTORY_SUMMARY,
   readDashboardPage,
 } from "./dashboard.js";
 import { identity, instructions } from "./identity.js";
@@ -334,6 +337,30 @@ export function createMoodMcpServer(
               { type: "text" as const, text: dashboardSummary(dashboard) },
             ],
             structuredContent: dashboard,
+          };
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerTool(
+      "mood_show_history",
+      {
+        title: "Show the history",
+        description: HISTORY_DESCRIPTION,
+        inputSchema: z.object({}).strict(),
+        annotations: { readOnlyHint: true, idempotentHint: true },
+        _meta: { ui: { visibility: ["app"] } },
+      },
+      async () => {
+        try {
+          return {
+            content: [{ type: "text" as const, text: HISTORY_SUMMARY }],
+            structuredContent: moodHistory(
+              clock(),
+              (range) => checkIns.list(range),
+              emotions.list(true),
+            ),
           };
         } catch (error) {
           return failure(error);
