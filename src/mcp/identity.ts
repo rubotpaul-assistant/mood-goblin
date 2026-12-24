@@ -81,5 +81,6 @@ export const instructions = [
   "own vocabulary, so list the emotions first. Summaries count what",
   "was recorded and draw no conclusions. A day without a check-in is",
   "a day without an observation. Reminder schedules are stored here",
-  "but send no notifications.",
+  "but send no notifications. mood_show_dashboard draws the last seven",
+  "days of feelings as a card.",
 ].join(" ");

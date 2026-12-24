@@ -1,3 +1,8 @@
+import {
+  dashboardRange,
+  dashboardSummary,
+  moodDashboard,
+} from "../domain/dashboard.js";
 import { summarizeRange } from "../domain/summary.js";
 import { normalizeIsoDateTime } from "../domain/check-in.js";
 import { ValidationError } from "../domain/emotion.js";
@@ -10,6 +15,12 @@ import {
 } from "../persistence/emotion-repository.js";
 import { CheckInRepository } from "../persistence/check-in-repository.js";
 import { ReminderRepository } from "../persistence/reminder-repository.js";
+import {
+  DASHBOARD_DESCRIPTION,
+  DASHBOARD_MIME_TYPE,
+  DASHBOARD_URI,
+  readDashboardPage,
+} from "./dashboard.js";
 import { identity, instructions } from "./identity.js";
 
 const success = (data: unknown) => ({
@@ -53,6 +64,7 @@ export function createMoodMcpServer(
   emotions: EmotionRepository,
   checkIns?: CheckInRepository,
   reminders?: ReminderRepository,
+  clock = () => new Date(),
 ): McpServer {
   const server = new McpServer(
     { name: "mood-goblin", version: "0.1.0", ...identity },
@@ -301,6 +313,47 @@ export function createMoodMcpServer(
           return failure(error);
         }
       },
+    );
+    server.registerTool(
+      "mood_show_dashboard",
+      {
+        title: "Show the dashboard",
+        description: DASHBOARD_DESCRIPTION,
+        inputSchema: z.object({}).strict(),
+        annotations: { readOnlyHint: true, idempotentHint: true },
+        _meta: { ui: { resourceUri: DASHBOARD_URI } },
+      },
+      async () => {
+        try {
+          const dashboard = moodDashboard(
+            checkIns.list(dashboardRange(clock())),
+            emotions.list(true),
+          );
+          return {
+            content: [
+              { type: "text" as const, text: dashboardSummary(dashboard) },
+            ],
+            structuredContent: dashboard,
+          };
+        } catch (error) {
+          return failure(error);
+        }
+      },
+    );
+    server.registerResource(
+      "mood-dashboard",
+      DASHBOARD_URI,
+      { title: "Mood dashboard", mimeType: DASHBOARD_MIME_TYPE },
+      async () => ({
+        contents: [
+          {
+            uri: DASHBOARD_URI,
+            mimeType: DASHBOARD_MIME_TYPE,
+            text: await readDashboardPage(),
+            _meta: { ui: { prefersBorder: false } },
+          },
+        ],
+      }),
     );
     server.registerTool(
       "mood_update_check_in",

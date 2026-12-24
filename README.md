@@ -16,6 +16,10 @@ the names you chose even if the vocabulary changes later.
 Ask for a summary over a date range in your time zone. It counts check-ins
 and shows which emotions appeared together. A day without a check-in is simply a day without an observation.
 
+Ask to see the dashboard for a wheel of the feelings you checked in over the
+last seven days, with a count for each. It groups your words under a few plain
+feelings and draws no conclusions from them.
+
 ## Try the connector
 
 From the repository root with a supported Node.js runtime and npm installed:

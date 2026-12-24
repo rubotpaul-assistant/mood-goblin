@@ -114,3 +114,30 @@ test("two testers can reconnect to independent stores over stdio", async () => {
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+test("the built server finds its dashboard page from any directory", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mood-workshop-"));
+  const client = new Client({ name: "workshop-check", version: "1" });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [entry],
+        cwd: root,
+        env: { WORKSHOP_DATA_DIR: root },
+        stderr: "ignore",
+      }),
+    );
+    const { resources } = await client.listResources();
+    const { contents } = await client.readResource({ uri: resources[0].uri });
+    assert.match(contents[0].text, /^<!doctype html>/i);
+    const shown = await client.callTool({
+      name: "mood_show_dashboard",
+      arguments: {},
+    });
+    assert.equal(shown.structuredContent.empty, true);
+  } finally {
+    await client.close();
+    rmSync(root, { force: true, recursive: true });
+  }
+});
