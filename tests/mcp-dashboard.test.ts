@@ -19,7 +19,7 @@ import { EmotionRepository } from "../src/persistence/emotion-repository.js";
 // The page is built in Geoffe-Ga/geoffe-gallinger (workshop-dashboard/). Copy a
 // new build here and update this hash together; don't edit the copy.
 const PAGE_SHA256 =
-  "3690f526e55f58163a6cde58960ae4057913e32f6e50fd439b4412417261fd15";
+  "1f86c17f3c68bd01d43ee79e345335ea212faa134b65da1362efd8df0180a134";
 const NOW = new Date("2026-12-23T12:00:00Z");
 
 describe("dashboard MCP tool", () => {

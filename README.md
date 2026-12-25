@@ -18,7 +18,8 @@ and shows which emotions appeared together. A day without a check-in is simply a
 
 Ask to see the dashboard for a wheel of the feelings you checked in over the
 last seven days, with a count for each. It groups your words under a few plain
-feelings and draws no conclusions from them.
+feelings and draws no conclusions from them. The dashboard page can also turn
+back through the last twelve weeks, one wheel at a time.
 
 ## Try the connector
 

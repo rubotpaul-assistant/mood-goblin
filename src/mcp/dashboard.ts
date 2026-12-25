@@ -13,6 +13,13 @@ export const DASHBOARD_DESCRIPTION = [
   "result. When the card shows, don't repeat it in words.",
 ].join(" ");
 
+/** Only the page sees this tool, so its result never lands in a chat. */
+export const HISTORY_DESCRIPTION = [
+  "The last twelve weeks of feelings for the dashboard page, each counted like",
+  "the dashboard's own week. It draws no conclusions from them.",
+].join(" ");
+export const HISTORY_SUMMARY = "History for the dashboard page.";
+
 /**
  * Reads the page that draws the dashboard.
  *
