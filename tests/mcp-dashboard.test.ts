@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -19,7 +19,7 @@ import { EmotionRepository } from "../src/persistence/emotion-repository.js";
 // The page is built in Geoffe-Ga/geoffe-gallinger (workshop-dashboard/). Copy a
 // new build here and update this hash together; don't edit the copy.
 const PAGE_SHA256 =
-  "1f86c17f3c68bd01d43ee79e345335ea212faa134b65da1362efd8df0180a134";
+  "9fae018929c341a2fabf4a02f284f8ec6d40305fc9ad82144b97863f2daad4fa";
 const NOW = new Date("2026-12-23T12:00:00Z");
 
 describe("dashboard MCP tool", () => {
@@ -63,6 +63,18 @@ describe("dashboard MCP tool", () => {
   it("ships an unedited copy of the page every goblin shares", async () => {
     const page = await readDashboardPage();
     expect(createHash("sha256").update(page).digest("hex")).toBe(PAGE_SHA256);
+  });
+
+  // A folder that COPY makes gets the same --chmod as the file, and one without
+  // its execute bit can't be entered. See docs/rca.
+  it("is copied into a folder the service may open", () => {
+    const dockerfile = readFileSync("Dockerfile", "utf8");
+    const copies = dockerfile
+      .split("\n")
+      .filter((line) => /^COPY .*goblin-dashboard\.html /.test(line));
+
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).not.toContain("--chmod");
   });
 
   it("leads a chat from the tool to its page", async () => {
